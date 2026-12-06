@@ -37,66 +37,68 @@ class Race;
 /**
  * Class that handles the Sailonline user interface.
  */
-class SailonlineUi : public SailonlineUiBase {
+class SailonlineUi : public SailonlineUiBase
+{
 public:
-  SailonlineUi(wxWindow* parent, sailonline_pi& plugin);
-  ~SailonlineUi();
+    SailonlineUi(wxWindow* parent, sailonline_pi& plugin);
+    ~SailonlineUi();
 
-  bool Show(bool show);
+    bool Show(bool show);
 
-  void UpdateDcList();
+    void UpdateDcList();
 
-  std::shared_ptr<Race> GetSelectedRace() { return m_prace; }
+    std::shared_ptr<Race> GetSelectedRace() { return m_prace; }
 
 private:
-  sailonline_pi& m_sailonline_pi;
+    sailonline_pi& m_sailonline_pi;
 
-  SailonlinePanel* m_ppanel;
+    SailonlinePanel* m_ppanel;
 
-  // Current race visible in UI
-  std::shared_ptr<Race> m_prace;
+    // Current race visible in UI
+    std::shared_ptr<Race> m_prace;
 
-  std::vector<std::string> m_init_errors;
+    std::vector<std::string> m_init_errors;
 
-  /// Timer to move the boat by NMEA
-  wxTimer m_tMoveBoat;
-  /// Interval to query SOL for boat data
-  int m_interval_boatquery;
+    /// Timer to move the boat by NMEA
+    wxTimer m_tMoveBoat;
+    /// Interval to query SOL for boat data
+    int m_interval_boatquery;
 
-  // Pages
-  enum {
-    RaceDescription = 0,
-    RaceInformation = 1,
-    RaceDcList = 2,
-    RaceRouting = 3
-  } Pages;
+    // Pages
+    enum
+    {
+        RaceDescription = 0,
+        RaceInformation = 1,
+        RaceDcList = 2,
+        RaceRouting = 3
+    } Pages;
 
-  // Show data on selected notebook page
-  void ShowPage(const int page);
+    // Show data on selected notebook page
+    void ShowPage(const int page);
 
-  // Events
-  // Don't destroy, otherwise sailonline_pi::DeInit() will crash
-  void OnClose(wxCloseEvent&) { Hide(); }
-  void OnClose(wxCommandEvent&) { Hide(); }
-  void OnRaceSelected(wxListEvent& event);
-  void OnPolarDownload(wxCommandEvent& event);
-  void OnWeatherDownload(wxCommandEvent& event);
-  void OnStartStopTracking(wxCommandEvent& event);
-  void OnDcDownload(wxCommandEvent& event);
-  void OnDcUpload(wxCommandEvent& event);
-  void OnDcFromTrack(wxCommandEvent& event);
-  void OnDcModify(wxCommandEvent& event);
-  void OnCopyDcs(wxCommandEvent& event);
-  void OnMoveBoat(wxTimerEvent& event);
+    // Events
+    // Don't destroy, otherwise sailonline_pi::DeInit() will crash
+    void OnClose(wxCloseEvent&) { Hide(); }
+    void OnClose(wxCommandEvent&) { Hide(); }
+    void OnRaceSelected(wxListEvent& event);
+    void OnPolarDownload(wxCommandEvent& event);
+    void OnWeatherDownload(wxCommandEvent& event);
+    void OnStartStopTracking(wxCommandEvent& event);
+    void OnDcDownload(wxCommandEvent& event);
+    void OnDcUpload(wxCommandEvent& event);
+    void OnDcFromTrack(wxCommandEvent& event);
+    void OnDcModify(wxCommandEvent& event);
+    void OnCopyDcs(wxCommandEvent& event);
+    void OnMoveBoat(wxTimerEvent& event);
 
-  /// Update dc panel with data from current race
-  void FillDcList();
+    /// Update dc panel with data from current race
+    void FillDcList();
 
-  // Shortcut to Sailonline data
-  const std::shared_ptr<Sailonline> GetSol() const;
+    // Shortcut to Sailonline data
+    const std::shared_ptr<Sailonline> GetSol() const;
 
-  /// Log the errors from m_prace->GetErrors() and show a message box
-  void HandleErrors(const std::string& title);
+    /// Log the errors from m_prace->GetErrors() and show a message box
+    void HandleErrors(const std::string& title);
 };
 
 #endif

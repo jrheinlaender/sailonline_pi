@@ -28,26 +28,27 @@ class Race;
 /**
  * Class that handles the Sailonline data.
  */
-class Sailonline {
+class Sailonline
+{
 public:
-  Sailonline(sailonline_pi& plugin);
-  ~Sailonline();
+    Sailonline(sailonline_pi& plugin);
+    ~Sailonline();
 
-  /// Return error messages and clear the error store
-  std::vector<std::string> GetErrors();
+    /// Return error messages and clear the error store
+    std::vector<std::string> GetErrors();
 
-  const std::unordered_map<std::string, std::shared_ptr<Race>>& GetRaces()
-      const {
-    return m_races;
-  }
-  std::shared_ptr<Race> GetRace(const std::string& racenumber) const;
+    const std::unordered_map<std::string, std::shared_ptr<Race>>& GetRaces() const
+    {
+        return m_races;
+    }
+    std::shared_ptr<Race> GetRace(const std::string& racenumber) const;
 
 private:
-  sailonline_pi& m_sailonline_pi;
+    sailonline_pi& m_sailonline_pi;
 
-  std::vector<std::string> m_errors;
+    std::vector<std::string> m_errors;
 
-  std::unordered_map<std::string, std::shared_ptr<Race>> m_races;
+    std::unordered_map<std::string, std::shared_ptr<Race>> m_races;
 };
 
 #endif

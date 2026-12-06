@@ -21,46 +21,54 @@
 #define _SAILONLINEPI_H_
 
 #ifdef DEBUG_BUILD
-#define DEBUGSL(x)                                 \
-  do {                                             \
-    time_t now = time(0);                          \
-    tm* localtm = localtime(&now);                 \
-    char* stime = asctime(localtm);                \
-    stime[strlen(stime) - 1] = 0;                  \
-    std::cout << stime << " : " << x << std::endl; \
-  } while (0)
+#define DEBUGSL(x)                                                                                 \
+    do                                                                                             \
+    {                                                                                              \
+        time_t now = time(0);                                                                      \
+        tm* localtm = localtime(&now);                                                             \
+        char* stime = asctime(localtm);                                                            \
+        stime[strlen(stime) - 1] = 0;                                                              \
+        std::cout << stime << " : " << x << std::endl;                                             \
+    } while (0)
 
-#define DEBUGST(x)                    \
-  do {                                \
-    time_t now = time(0);             \
-    tm* localtm = localtime(&now);    \
-    char* stime = asctime(localtm);   \
-    stime[strlen(stime) - 1] = 0;     \
-    std::cout << stime << " : " << x; \
-  } while (0)
+#define DEBUGST(x)                                                                                 \
+    do                                                                                             \
+    {                                                                                              \
+        time_t now = time(0);                                                                      \
+        tm* localtm = localtime(&now);                                                             \
+        char* stime = asctime(localtm);                                                            \
+        stime[strlen(stime) - 1] = 0;                                                              \
+        std::cout << stime << " : " << x;                                                          \
+    } while (0)
 
-#define DEBUGCONT(x) \
-  do {               \
-    std::cout << x;  \
-  } while (0)
+#define DEBUGCONT(x)                                                                               \
+    do                                                                                             \
+    {                                                                                              \
+        std::cout << x;                                                                            \
+    } while (0)
 
-#define DEBUGEND(x)              \
-  do {                           \
-    std::cout << x << std::endl; \
-  } while (0)
+#define DEBUGEND(x)                                                                                \
+    do                                                                                             \
+    {                                                                                              \
+        std::cout << x << std::endl;                                                               \
+    } while (0)
 #else
-#define DEBUGSL(x) \
-  do {             \
-  } while (0)
-#define DEBUGST(x) \
-  do {             \
-  } while (0)
-#define DEBUGCONT(x) \
-  do {               \
-  } while (0)
-#define DEBUGEND(x) \
-  do {              \
-  } while (0)
+#define DEBUGSL(x)                                                                                 \
+    do                                                                                             \
+    {                                                                                              \
+    } while (0)
+#define DEBUGST(x)                                                                                 \
+    do                                                                                             \
+    {                                                                                              \
+    } while (0)
+#define DEBUGCONT(x)                                                                               \
+    do                                                                                             \
+    {                                                                                              \
+    } while (0)
+#define DEBUGEND(x)                                                                                \
+    do                                                                                             \
+    {                                                                                              \
+    } while (0)
 #endif
 
 #include "version.h"
@@ -82,73 +90,74 @@ class Sailonline;
 // Request default positioning of toolbar tool
 #define SAILONLINE_TOOL_POSITION -1
 
-class sailonline_pi : public opencpn_plugin_123 {
+class sailonline_pi : public opencpn_plugin_123
+{
 public:
-  sailonline_pi(void* ppimgr);
-  ~sailonline_pi();
+    sailonline_pi(void* ppimgr);
+    ~sailonline_pi();
 
-  int Init();
-  bool DeInit();
+    int Init();
+    bool DeInit();
 
-  int GetAPIVersionMajor();
-  int GetAPIVersionMinor();
-  int GetPlugInVersionMajor();
-  int GetPlugInVersionMinor();
-  int GetPlugInVersionPatch();
-  int GetPlugInVersionPost();
+    int GetAPIVersionMajor();
+    int GetAPIVersionMinor();
+    int GetPlugInVersionMajor();
+    int GetPlugInVersionMinor();
+    int GetPlugInVersionPatch();
+    int GetPlugInVersionPost();
 
-  wxBitmap* GetPlugInBitmap();
-  wxString GetCommonName();
-  wxString GetShortDescription();
-  wxString GetLongDescription();
+    wxBitmap* GetPlugInBitmap();
+    wxString GetCommonName();
+    wxString GetShortDescription();
+    wxString GetLongDescription();
 
-  //  The required override PlugIn Methods
-  int GetToolbarToolCount(void);
-  void ShowPreferencesDialog(wxWindow* parent);
-  void OnToolbarToolCallback(int id);
+    //  The required override PlugIn Methods
+    int GetToolbarToolCount(void);
+    void ShowPreferencesDialog(wxWindow* parent);
+    void OnToolbarToolCallback(int id);
 
-  wxWindow* GetParentWindow() { return m_pparent_window; }
-  const std::shared_ptr<Sailonline> GetSol() const { return m_psailonline; }
+    wxWindow* GetParentWindow() { return m_pparent_window; }
+    const std::shared_ptr<Sailonline> GetSol() const { return m_psailonline; }
 
-  wxFileConfig* GetConf() { return m_pconfig; }
+    wxFileConfig* GetConf() { return m_pconfig; }
 
-  /// Return path of directory where all SOL-related data is stored.
-  // Optionally append and create a subdirectory
-  wxFileName GetDataDir(const std::string& subdir = "") const;
+    /// Return path of directory where all SOL-related data is stored.
+    // Optionally append and create a subdirectory
+    wxFileName GetDataDir(const std::string& subdir = "") const;
 
-  Json::Value GetJsonMessage() const;
+    Json::Value GetJsonMessage() const;
 
 private:
-  // No shared_ptr: Must be compatible to wxWindow* for initializing dialogs
-  SailonlineUi* m_pui = nullptr;
-  std::shared_ptr<Sailonline> m_psailonline = nullptr;
+    // No shared_ptr: Must be compatible to wxWindow* for initializing dialogs
+    SailonlineUi* m_pui = nullptr;
+    std::shared_ptr<Sailonline> m_psailonline = nullptr;
 
-  // Variables to handle messaging
-  Json::Value m_received_json_message;
-  wxString m_received_message;
+    // Variables to handle messaging
+    Json::Value m_received_json_message;
+    wxString m_received_message;
 
-  wxWindow* m_pparent_window = nullptr;
+    wxWindow* m_pparent_window = nullptr;
 
-  wxFileConfig* m_pconfig;
+    wxFileConfig* m_pconfig;
 
-  int m_leftclick_tool_id;
+    int m_leftclick_tool_id;
 
-  void NewSol();
+    void NewSol();
 
-  void SetPluginMessage(wxString& message_id, wxString& message_body);
+    void SetPluginMessage(wxString& message_id, wxString& message_body);
 
-  bool LoadConfig();
-  bool SaveConfig();
+    bool LoadConfig();
+    bool SaveConfig();
 
-  // Icons
-  wxBitmap m_plugin_bitmap;
-  wxBitmap m_plugin_bitmap_rollover;
-  wxBitmap m_panel_bitmap;
+    // Icons
+    wxBitmap m_plugin_bitmap;
+    wxBitmap m_plugin_bitmap_rollover;
+    wxBitmap m_panel_bitmap;
 
 #ifdef PLUGIN_USE_SVG
-  wxString m_plugin_svg;
-  wxString m_plugin_svg_rollover;
-  wxString m_plugin_svg_toggled;
+    wxString m_plugin_svg;
+    wxString m_plugin_svg_rollover;
+    wxString m_plugin_svg_toggled;
 #endif
 };
 

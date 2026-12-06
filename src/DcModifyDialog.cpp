@@ -26,31 +26,35 @@
 #include "Race.h"
 
 DcModifyDialog::DcModifyDialog(SailonlineUi* pui)
-    : DcModifyDialogBase(pui), m_pui(pui) {}
-
-void DcModifyDialog::OnModifyOk(wxCommandEvent&) {
-  ApplyModifications();
-
-  Hide();
-  SetReturnCode(wxID_OK);
+    : DcModifyDialogBase(pui)
+    , m_pui(pui)
+{
 }
 
-void DcModifyDialog::OnModifyApply(wxCommandEvent&) {
-  ApplyModifications();
-  m_pui->UpdateDcList();
+void DcModifyDialog::OnModifyOk(wxCommandEvent&)
+{
+    ApplyModifications();
+
+    Hide();
+    SetReturnCode(wxID_OK);
+}
+
+void DcModifyDialog::OnModifyApply(wxCommandEvent&)
+{
+    ApplyModifications();
+    m_pui->UpdateDcList();
 }
 
 void DcModifyDialog::OnModifyCancel(wxCommandEvent&) { Hide(); }
 
-void DcModifyDialog::ApplyModifications() {
-  // Note: This dialog is only opened if a race has been selected
-  if (m_pcheck_mergedcs->IsChecked())
-    m_pui->GetSelectedRace()->SimplifyDcs(
-        m_pspin_merge_course_delta->GetValue(),
-        m_pspin_merge_twa_delta->GetValue());
-  if (m_pcheck_optimize_maneuvers->IsChecked())
-    m_pui->GetSelectedRace()->OptimizeManeuvers();
-  if (m_pcheck_twa_near_limit->IsChecked())
-    m_pui->GetSelectedRace()->ForceTwaNearLimits(
-        m_pspin_twa_deviation->GetValue());
+void DcModifyDialog::ApplyModifications()
+{
+    // Note: This dialog is only opened if a race has been selected
+    if (m_pcheck_mergedcs->IsChecked())
+        m_pui->GetSelectedRace()->SimplifyDcs(m_pspin_merge_course_delta->GetValue(),
+                                              m_pspin_merge_twa_delta->GetValue());
+    if (m_pcheck_optimize_maneuvers->IsChecked())
+        m_pui->GetSelectedRace()->OptimizeManeuvers();
+    if (m_pcheck_twa_near_limit->IsChecked())
+        m_pui->GetSelectedRace()->ForceTwaNearLimits(m_pspin_twa_deviation->GetValue());
 }

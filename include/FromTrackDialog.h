@@ -30,17 +30,18 @@ class SailonlineUi;
 /**
  * Class that handles the main DC from track functionality.
  */
-class FromTrackDialog : public FromTrackDialogBase {
+class FromTrackDialog : public FromTrackDialogBase
+{
 public:
-  FromTrackDialog(SailonlineUi* psailonline);
+    FromTrackDialog(SailonlineUi* psailonline);
 
-  void OnFromTrackDone(wxCommandEvent& event);
+    void OnFromTrackDone(wxCommandEvent& event);
 
-  wxString GetSelectedTrack() const { return m_selected_track; }
+    wxString GetSelectedTrack() const { return m_selected_track; }
 
 private:
-  wxArrayString m_track_guids;
-  wxString m_selected_track;
+    wxArrayString m_track_guids;
+    wxString m_selected_track;
 };
 
 #endif

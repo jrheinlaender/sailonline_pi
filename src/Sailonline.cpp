@@ -28,44 +28,46 @@
 #include "Race.h"
 #include "SolApi.h"
 
-Sailonline::Sailonline(sailonline_pi& plugin) : m_sailonline_pi(plugin) {
-  wxLogMessage("Initializing Sailonline");
+Sailonline::Sailonline(sailonline_pi& plugin)
+    : m_sailonline_pi(plugin)
+{
+    wxLogMessage("Initializing Sailonline");
 
-  // Check if we are online
-  if (!OCPN_isOnline()) {
-    m_errors.emplace_back("No internet access");
-    return;
-  }
+    // Check if we are online
+    if (!OCPN_isOnline())
+    {
+        m_errors.emplace_back("No internet access");
+        return;
+    }
 
-  // Fill racelist
-  // Build target filename
-  wxFileName download_target = m_sailonline_pi.GetDataDir();
-  download_target.SetFullName("racelist.xml");
-  wxLogMessage("Downloading racelist to %s",
-               download_target.GetFullPath().c_str());
+    // Fill racelist
+    // Build target filename
+    wxFileName download_target = m_sailonline_pi.GetDataDir();
+    download_target.SetFullName("racelist.xml");
+    wxLogMessage("Downloading racelist to %s", download_target.GetFullPath().c_str());
 
-  // Download racelist
-  if (!(OCPN_downloadFile(SolApi::kUrlRacelist, download_target.GetFullPath(),
-                          "Downloading", "Fetching list of races", wxBitmap(),
-                          m_sailonline_pi.GetParentWindow(),
-                          OCPN_DLDS_URL | OCPN_DLDS_ELAPSED_TIME |
-                              OCPN_DLDS_SPEED | OCPN_DLDS_CAN_ABORT |
-                              OCPN_DLDS_AUTO_CLOSE,
-                          30) == OCPN_DL_NO_ERROR)) {
-    m_errors.emplace_back("Failed to download list of races from " +
-                          SolApi::kUrlRacelist);
-    return;
-  }
+    // Download racelist
+    if (!(OCPN_downloadFile(SolApi::kUrlRacelist, download_target.GetFullPath(), "Downloading",
+                            "Fetching list of races", wxBitmap(), m_sailonline_pi.GetParentWindow(),
+                            OCPN_DLDS_URL | OCPN_DLDS_ELAPSED_TIME | OCPN_DLDS_SPEED
+                                | OCPN_DLDS_CAN_ABORT | OCPN_DLDS_AUTO_CLOSE,
+                            30)
+          == OCPN_DL_NO_ERROR))
+    {
+        m_errors.emplace_back("Failed to download list of races from " + SolApi::kUrlRacelist);
+        return;
+    }
 
-  // Load racelist into xml parser
-  pugi::xml_document racelist_doc;
-  auto status = racelist_doc.load_file(download_target.GetFullPath().mb_str());
-  if (!status) {
-    wxLogError("Could not parse racelist file: %s", status.description());
-    return;
-  }
+    // Load racelist into xml parser
+    pugi::xml_document racelist_doc;
+    auto status = racelist_doc.load_file(download_target.GetFullPath().mb_str());
+    if (!status)
+    {
+        wxLogError("Could not parse racelist file: %s", status.description());
+        return;
+    }
 
-  /**
+    /**
    * Format of racelist file
    * <races>
    *   <race>
@@ -84,56 +86,75 @@ Sailonline::Sailonline(sailonline_pi& plugin) : m_sailonline_pi(plugin) {
    *   </race>
    */
 
-  // Parse xml and fill list of races
-  m_races.clear();
-  pugi::xml_node node_races = racelist_doc.child("races");
+    // Parse xml and fill list of races
+    m_races.clear();
+    pugi::xml_node node_races = racelist_doc.child("races");
 
-  for (pugi::xml_node node_race = node_races.first_child();
-       node_race != nullptr; node_race = node_race.next_sibling()) {
-    if (strcmp(node_race.name(), "race") == 0) {
-      std::shared_ptr<Race> prace = std::make_shared<Race>(m_sailonline_pi);
+    for (pugi::xml_node node_race = node_races.first_child(); node_race != nullptr;
+         node_race = node_race.next_sibling())
+    {
+        if (strcmp(node_race.name(), "race") == 0)
+        {
+            std::shared_ptr<Race> prace = std::make_shared<Race>(m_sailonline_pi);
 
-      for (pugi::xml_node node_race_child = node_race.first_child();
-           node_race_child != nullptr;
-           node_race_child = node_race_child.next_sibling()) {
-        if (strcmp(node_race_child.name(), "id") == 0) {
-          prace->m_id = node_race_child.first_child().value();
-          boost::trim(prace->m_id);
-        } else if (strcmp(node_race_child.name(), "name") == 0) {
-          prace->m_name = node_race_child.first_child().value();
-          boost::trim(prace->m_name);
-        } else if (strcmp(node_race_child.name(), "description") == 0) {
-          prace->m_description = node_race_child.first_child().value();
-          boost::trim(prace->m_description);
-        } else if (strcmp(node_race_child.name(), "message") == 0) {
-          prace->m_message = node_race_child.first_child().value();
-          boost::trim(prace->m_message);
-        } else if (strcmp(node_race_child.name(), "start_time") == 0) {
-          prace->m_start = node_race_child.first_child().value();
-          boost::trim(prace->m_start);
-        } else if (strcmp(node_race_child.name(), "url") == 0) {
-          prace->m_url = node_race_child.first_child().value();
-          boost::trim(prace->m_url);
+            for (pugi::xml_node node_race_child = node_race.first_child();
+                 node_race_child != nullptr; node_race_child = node_race_child.next_sibling())
+            {
+                if (strcmp(node_race_child.name(), "id") == 0)
+                {
+                    prace->m_id = node_race_child.first_child().value();
+                    boost::trim(prace->m_id);
+                }
+                else if (strcmp(node_race_child.name(), "name") == 0)
+                {
+                    prace->m_name = node_race_child.first_child().value();
+                    boost::trim(prace->m_name);
+                }
+                else if (strcmp(node_race_child.name(), "description") == 0)
+                {
+                    prace->m_description = node_race_child.first_child().value();
+                    boost::trim(prace->m_description);
+                }
+                else if (strcmp(node_race_child.name(), "message") == 0)
+                {
+                    prace->m_message = node_race_child.first_child().value();
+                    boost::trim(prace->m_message);
+                }
+                else if (strcmp(node_race_child.name(), "start_time") == 0)
+                {
+                    prace->m_start = node_race_child.first_child().value();
+                    boost::trim(prace->m_start);
+                }
+                else if (strcmp(node_race_child.name(), "url") == 0)
+                {
+                    prace->m_url = node_race_child.first_child().value();
+                    boost::trim(prace->m_url);
+                }
+            }
+
+            m_races.emplace(prace->m_id, std::move(prace));
+            // TODO Extract lat/lon boundaries and set in routing
         }
-      }
-
-      m_races.emplace(prace->m_id, std::move(prace));
     }
-  }
 }
 
-Sailonline::~Sailonline() {
+Sailonline::~Sailonline()
+{
+    // TODO Clean up racelist.xml?
 }
 
-std::shared_ptr<Race> Sailonline::GetRace(const std::string& racenumber) const {
-  auto prace = m_races.find(racenumber);
-  if (prace == m_races.end()) return nullptr;
+std::shared_ptr<Race> Sailonline::GetRace(const std::string& racenumber) const
+{
+    auto prace = m_races.find(racenumber);
+    if (prace == m_races.end())
+        return nullptr;
 
-  return prace->second;
+    return prace->second;
 }
 
-std::vector<std::string> Sailonline::GetErrors() {
-  std::vector<std::string> result;
-  std::swap(m_errors, result);
-  return result;
+std::vector<std::string> Sailonline::GetErrors()
+{
+    std::vector<std::string> result;
+    std::swap(m_errors, result);
+    return result;
 }

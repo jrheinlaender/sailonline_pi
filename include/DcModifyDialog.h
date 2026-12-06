@@ -30,18 +30,19 @@ class SailonlineUi;
 /**
  * Class that handles the main DC modification functionality.
  */
-class DcModifyDialog : public DcModifyDialogBase {
+class DcModifyDialog : public DcModifyDialogBase
+{
 public:
-  DcModifyDialog(SailonlineUi* psailonline);
+    DcModifyDialog(SailonlineUi* psailonline);
 
-  void OnModifyOk(wxCommandEvent&) override;
-  void OnModifyApply(wxCommandEvent&) override;
-  void OnModifyCancel(wxCommandEvent&) override;
+    void OnModifyOk(wxCommandEvent&) override;
+    void OnModifyApply(wxCommandEvent&) override;
+    void OnModifyCancel(wxCommandEvent&) override;
 
 private:
-  SailonlineUi* m_pui;
+    SailonlineUi* m_pui;
 
-  void ApplyModifications();
+    void ApplyModifications();
 };
 
 #endif

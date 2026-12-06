@@ -26,30 +26,26 @@
  * Namespace that encapsulates all details of the sailonline.org API.
  * Note that the API is "stable but not documented".
  */
-namespace SolApi {
-const static std::string kUrlRacelist =
-    "http://www.sailonline.org/webclient/races.xml?filter=active";
-const static std::string kSolUrl =
-    "https://sailonline.org/community/accounts/login/";
-const static std::string kSolReferer =
-    "https://sailonline.org/community/accounts/login/"
-    "?password=$$password&username=$$username";
-const static std::string kSolPost =
-    "next=%2Fwindy%2Frun%2F$$racenumber%2F"
-    "&password=$$password&username=$$username&csrfmiddlewaretoken=";
-const static std::string kSolRaceXmlUrl =
-    "https://www.sailonline.org/webclient/"
-    "auth_raceinfo_$$racenumber.xml?token=$$token";
-const static std::string kSolBoatDataUrl =
-    "https://www.sailonline.org$$boaturl?token=$$token";
-const static std::string kSolWeatherDataUrl =
-    "https://www.sailonline.org$$weatherurl?token=$$token";
-const static std::string kSolDelayedUrl =
-    "https://www.sailonline.org/webclient/command/delayed/?token=$$token";
-const static std::string kSolDelayedDeleteUrl =
-    "https://www.sailonline.org/webclient/command/delete/?token=$$token";
-const static std::string kSolDelayedCreateUrl =
-    "https://www.sailonline.org/webclient/command/post/?token=$$token";
-};  // namespace SolApi
+namespace SolApi
+{
+const static std::string kUrlRacelist
+    = "http://www.sailonline.org/webclient/races.xml?filter=active";
+const static std::string kSolUrl = "https://sailonline.org/community/accounts/login/";
+const static std::string kSolReferer = "https://sailonline.org/community/accounts/login/"
+                                       "?password=$$password&username=$$username";
+const static std::string kSolPost = "next=%2Fwindy%2Frun%2F$$racenumber%2F"
+                                    "&password=$$password&username=$$username&csrfmiddlewaretoken=";
+const static std::string kSolRaceXmlUrl = "https://www.sailonline.org/webclient/"
+                                          "auth_raceinfo_$$racenumber.xml?token=$$token";
+const static std::string kSolBoatDataUrl = "https://www.sailonline.org$$boaturl?token=$$token";
+const static std::string kSolWeatherDataUrl
+    = "https://www.sailonline.org$$weatherurl?token=$$token";
+const static std::string kSolDelayedUrl
+    = "https://www.sailonline.org/webclient/command/delayed/?token=$$token";
+const static std::string kSolDelayedDeleteUrl
+    = "https://www.sailonline.org/webclient/command/delete/?token=$$token";
+const static std::string kSolDelayedCreateUrl
+    = "https://www.sailonline.org/webclient/command/post/?token=$$token";
+}; // namespace SolApi
 
 #endif

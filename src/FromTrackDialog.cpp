@@ -24,25 +24,30 @@
 #include "FromTrackDialog.h"
 #include "SailonlineUi.h"
 
-FromTrackDialog::FromTrackDialog(SailonlineUi* pui) : FromTrackDialogBase(pui) {
-  m_track_guids = GetTrackGUIDArray();
-  m_ptracklist->SetColumns(1);
+FromTrackDialog::FromTrackDialog(SailonlineUi* pui)
+    : FromTrackDialogBase(pui)
+{
+    m_track_guids = GetTrackGUIDArray();
+    m_ptracklist->SetColumns(1);
 
-  for (const auto& guid : m_track_guids) {
-    auto ptrack = GetTrack_Plugin(guid);
-    m_ptracklist->Append(ptrack->m_NameString);
-  }
+    for (const auto& guid : m_track_guids)
+    {
+        auto ptrack = GetTrack_Plugin(guid);
+        m_ptracklist->Append(ptrack->m_NameString);
+    }
 
-  if (!m_track_guids.empty()) {
-    m_ptracklist->Select(0);
-    m_selected_track = m_track_guids[0];
-  }
+    if (!m_track_guids.empty())
+    {
+        m_ptracklist->Select(0);
+        m_selected_track = m_track_guids[0];
+    }
 }
 
-void FromTrackDialog::OnFromTrackDone(wxCommandEvent& event) {
-  if (m_ptracklist->GetSelection() != wxNOT_FOUND)
-    m_selected_track = m_track_guids[m_ptracklist->GetSelection()];
+void FromTrackDialog::OnFromTrackDone(wxCommandEvent& event)
+{
+    if (m_ptracklist->GetSelection() != wxNOT_FOUND)
+        m_selected_track = m_track_guids[m_ptracklist->GetSelection()];
 
-  Hide();
-  SetReturnCode(wxID_OK);
+    Hide();
+    SetReturnCode(wxID_OK);
 }
