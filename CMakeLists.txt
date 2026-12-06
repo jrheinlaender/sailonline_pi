@@ -2,7 +2,7 @@
 # Author: Jan Rheinländer
 # License: GPL v3+   License:  wxWidgets
 # ---------------------------------------------------------------------------
-# - Copyright (C) 2025 Jan Rheinländer                                    *
+# - Copyright (C) 2026 Jan Rheinländer                                    *
 # - License:     GPLv3+                                                   *
 # - This program is free software; you can redistribute it and/or modify  *
 # - it under the terms of the GNU General Public License as published by  *
@@ -116,9 +116,9 @@ set(XML_DESCRIPTION ${LONG_DESCRIPTION})
 
 option(PLUGIN_USE_SVG "Use SVG graphics" ON)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED YES)
-set (CMAKE_EXPORT_COMPILE_COMMANDS yes)
+set(CMAKE_EXPORT_COMPILE_COMMANDS yes)
 
 # Use local version of GLU library requires libs/glu directory
 #set(USE_LOCAL_GLU FALSE)
@@ -184,6 +184,10 @@ set(SRCS
     src/FromTrackDialog.cpp
     src/DcModifyDialog.cpp
     src/Race.cpp
+
+    src/MeteoRecord.cpp
+    src/MeteoRecordSet.cpp
+    src/MeteoTimeline.cpp
 )
 
 set(HDRS
@@ -195,6 +199,10 @@ set(HDRS
     include/FromTrackDialog.h
     include/DcModifyDialog.h
     include/Race.h
+
+    include/MeteoRecord.h
+    include/MeteoRecordSet.h
+    include/MeteoTimeline.h
 )
 
 add_definitions(-DPLUGIN_USE_SVG)
