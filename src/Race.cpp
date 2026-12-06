@@ -30,9 +30,14 @@
 #include "Sailonline.h"
 #include "Race.h"
 #include "SolApi.h"
+#include "MeteoTimeline.h"
 
 Race::Race(sailonline_pi& plugin)
-    : m_weather_stamp{}, m_sailonline_pi(plugin) {}
+    : m_weather_stamp{}
+    , m_sailonline_pi(plugin)
+{
+    m_weatherdata = std::make_shared<MeteoTimeline>();
+}
 
 Race::~Race() {}
 
@@ -1173,40 +1178,14 @@ bool Race::GetWeatherData()
     return true;
 }
 
-std::pair<double, double> Race::GetWindData(const timestamp ts, double lat,
-                                            double lon) const {
-  Json::Value v;
-  Json::FastWriter writer;
-  if (ts.time_since_epoch().count() <= 0) return {-1.0, -1.0};
-
-  std::time_t t(ts.time_since_epoch().count());
-  std::tm local_tm = *std::localtime(&t);
-
-  v["EpochSeconds"] = std::to_string(ts.time_since_epoch().count());
-  v["Day"] = local_tm.tm_mday;
-  v["Month"] = local_tm.tm_mon;
-  v["Year"] = local_tm.tm_year + 1900;
-  v["Hour"] = local_tm.tm_hour;
-  v["Minute"] = local_tm.tm_min;
-  v["Second"] = local_tm.tm_sec;
-
-  v["Source"] = "SAILONLINE_PI";
-  v["Type"] = "Request";
-  v["Msg"] = "GRIB_VALUES_REQUEST";
-  v["lat"] = lat;
-  v["lon"] = lon;
-  v["WIND SPEED"] = 1;
-
-  SendPluginMessage("GRIB_VALUES_REQUEST", writer.write(v));
-  Json::Value reply = m_sailonline_pi.GetJsonMessage();
-  if (reply != Json::nullValue && reply.isMember("WIND SPEED") &&
-      reply.isMember("WIND DIR"))
-    return {reply["WIND SPEED"].asDouble() * 3600 / 1852,
-            reply["WIND DIR"].asDouble()};
-
-  std::string errmsg = (reply != Json::nullValue ? reply["Error"].asString() : "No data returned");
-  wxLogMessage("Invalid wind data: %s", errmsg.c_str());
+std::pair<double, double> Race::GetWindData(const timestamp ts, double lat, double lon) const
+{
+    // TODO use std::expected
+    if (m_weatherdata->Empty())
         return { -1.0, -1.0 };
+
+    return m_weatherdata->GetInterpolatedValue(ts, lon, lat, MeteoRecord::WIND_VX,
+                                               MeteoRecord::WIND_VY);
 }
 
 double Race::GetSpeedThroughWater(double tws, double twa) const
