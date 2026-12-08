@@ -28,6 +28,7 @@
 
 #include "sailonline_pi.h"
 #include "Sailonline.h"
+#include "Utility.h"
 #include "Race.h"
 #include "SolApi.h"
 #include "MeteoTimeline.h"

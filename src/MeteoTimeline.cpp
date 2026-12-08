@@ -20,8 +20,9 @@
 #include <cmath>
 #include <iostream>
 
-#include <MeteoTimeline.h>
-#include <MeteoRecordSet.h>
+#include "Utility.h"
+#include "MeteoTimeline.h"
+#include "MeteoRecordSet.h"
 
 void MeteoTimeline::Clear() { m_timeline.clear(); }
 
@@ -30,9 +31,6 @@ void MeteoTimeline::Append(MeteoRecordSet set) { m_timeline.emplace_back(std::mo
 namespace
 {
 double smoothe_k(const double k) { return (3.0 - 2.0 * k) * k * k; }
-
-// TODO Use std::lerp (C++20)
-double lerp(const double a, const double b, const double t) { return a + t * (b - a); }
 
 double magnitude(const double u, const double v) { return sqrt(pow(u, 2) + pow(v, 2)); }
 
@@ -112,8 +110,8 @@ MeteoTimeline::GetInterpolatedValue(const timestamp ts, const double lon, const 
         /**
          * Cost: 8x (1 MUL, 2 ADD)
          */
-        u[n] = lerp(low_u[n], high_u[n], k_temporal);
-        v[n] = lerp(low_v[n], high_v[n], k_temporal);
+        u[n] = std::lerp(low_u[n], high_u[n], k_temporal);
+        v[n] = std::lerp(low_v[n], high_v[n], k_temporal);
         std::cout << "Point " << n << " u-value from " << low_u[n] << " to " << high_u[n]
                   << ", result=" << u[n] << std::endl;
         std::cout << "Point " << n << " v-value from " << low_v[n] << " to " << high_v[n]
@@ -153,23 +151,13 @@ MeteoTimeline::GetInterpolatedValue(const timestamp ts, const double lon, const 
     *     (6 MUL, 6 ADD) for x- and y-components
     *     2 MUL, 1 SQRT, 1 ATAN
     */
-    double u_AB = lerp(u[0], u[1], k_u_x); // A to B
-    double u_CD = lerp(u[2], u[3], k_u_x); // C to D
-    double U = lerp(u_AB, u_CD, k_u_y); // AB to CD
-    double v_AB = lerp(v[0], v[1], k_v_x); // A to B
-    double v_CD = lerp(v[2], v[3], k_v_x); // C to D
-    double V = lerp(v_AB, v_CD, k_v_y); // AB to CD
+    double U = lerp2d(u[0], u[1], u[2], u[3], k_u_x, k_u_y);
+    double V = lerp2d(v[0], v[1], v[2], v[3], k_v_x, k_v_y);
 
     std::cout << "U=" << U << ", V=" << V << ", M=" << magnitude(U, V) << ", A=" << angle(U, V)
               << "(" << -angle(U, V) / 3.141592 * 180.0 - 90.0 << "°)" << std::endl;
+              << "(" << winddirection(angle(U, V)) << "°)" << std::endl;
 
-    //TODO !!!!!!!!!!!!!!!! Units? Metereological wind direction?
-    // angle(u,v) = atan2(v,u)
-    // u = x-direction, positive to the right (east)
-    // v = y-direction, positive upwards (north)
-    // radians 0     = 90° east
-    // radians pi/2  = 0° north
-    // radians -pi/2 = 180° south
-    // radians +-pi  = 270° west
-    return { magnitude(U, V) * 3600.0 / 1852.0, -angle(U, V) / 3.141592 * 180.0 - 90.0 };
+
+    return { knots(magnitude(U, V)), winddirection(angle(U, V)) };
 }
