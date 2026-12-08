@@ -31,12 +31,14 @@
 #include "Race.h"
 #include "SolApi.h"
 #include "MeteoTimeline.h"
+#include "PolarData.h"
 
 Race::Race(sailonline_pi& plugin)
     : m_weather_stamp{}
     , m_sailonline_pi(plugin)
 {
-    m_weatherdata = std::make_shared<MeteoTimeline>();
+    m_pweatherdata = std::make_shared<MeteoTimeline>();
+    m_ppolardata = std::make_shared<PolarData>();
 }
 
 Race::~Race() {}
@@ -522,6 +524,8 @@ bool Race::DownloadPolar()
         m_errors.emplace_back("Could not write to polar file");
         return false;
     }
+    m_ppolardata->Clear();
+    std::vector<double> tws_values;
 
     polar_file.Write("twa/tws;");
     std::stringstream tws_stream(node_tws.first_child().value());
@@ -533,19 +537,31 @@ bool Race::DownloadPolar()
             m_errors.emplace_back("Format error in TWS data, wind speed is not a valid integer");
             return false;
         }
-        polar_file.Write(
-            std::to_string(tws * 3600.0 / 1852.0)); // TODO is this constant defined somewhere?
+        polar_file.Write(std::to_string(knots(tws)));
         if (!tws_stream.eof())
             polar_file.Write(";");
+        tws_values.emplace_back(tws);
     }
     polar_file.Write("\n");
+    std::size_t numTwsValues = tws_values.size();
+    m_ppolardata->SetTwsValues(std::move(tws_values)); // size() will not work after this
 
     std::stringstream twa_stream(node_twa.first_child().value());
     std::stringstream bss_stream(node_bs.first_child().value());
-    std::string twa;
+    unsigned twa;
+    std::vector<double> twa_values;
 
     while (twa_stream >> twa)
     {
+        if (twa_stream.bad())
+        {
+            m_errors.emplace_back("Format error in TWA data, wind angle is not a valid integer");
+            return false;
+        }
+        polar_file.Write(std::to_string(twa));
+        polar_file.Write(";");
+        twa_values.emplace_back(twa); // TODO degrees ???
+
         std::string bs_line;
         if (!std::getline(bss_stream, bs_line, ';'))
         {
@@ -553,17 +569,44 @@ bool Race::DownloadPolar()
                 "Format error in TWA data, could not read next set of wind angles");
             return false;
         }
+        std::stringstream bss_line(bs_line);
+        double bs;
+        std::vector<double> speed_values(numTwsValues);
+        std::size_t speed_idx = 0;
 
-        polar_file.Write(twa);
-        polar_file.Write(";");
-        std::replace(bs_line.begin(), bs_line.end(), ' ', ';');
-        polar_file.Write(bs_line);
+        while (bss_line >> bs)
+        {
+            if (bss_line.bad())
+            {
+                m_errors.emplace_back(
+                    "Format error in speed data, boat speed is not a valid float");
+                return false;
+            }
+            if (speed_idx >= numTwsValues)
+            {
+                m_errors.emplace_back(
+                    "Format error in speed data, more boat speeds than wind speeds");
+                return false;
+            }
+            polar_file.Write(std::to_string(bs));
+            if (!bss_line.eof())
+                polar_file.Write(";");
+            speed_values[speed_idx++] = bs; // TODO m/s ???
+        }
         polar_file.Write("\n");
+        m_ppolardata->AppendSpeeds(std::move(speed_values));
     }
 
     polar_file.Close();
+    m_ppolardata->SetTwaValues(std::move(twa_values));
     m_polarfile = download_target.GetFullName();
     wxLogMessage("Saved polar data to %s", download_target.GetFullPath().c_str());
+    if (!m_ppolardata->Initialize())
+    {
+        m_errors.emplace_back("Inconsistent or missing values in polar data");
+        return false;
+    }
+
     return true;
 }
 
@@ -1030,7 +1073,7 @@ bool Race::GetWeatherData()
     // Note: X-component = U-Component = West-East = Longitude = Ni = Di
     pugi::xml_node node_frames = gribdata_doc.select_node("/weathersystem/frames").node();
     int frame = 0;
-    m_weatherdata->Clear();
+    m_pweatherdata->Clear();
 
     for (pugi::xml_node node_frame = node_frames.first_child(); node_frame != nullptr;)
     {
@@ -1123,7 +1166,7 @@ bool Race::GetWeatherData()
         MeteoRecordSet record_set{ frame_time };
         record_set.Add(MeteoRecord::WIND_VX, u_grid);
         record_set.Add(MeteoRecord::WIND_VY, v_grid);
-        m_weatherdata->Append(record_set);
+        m_pweatherdata->Append(record_set);
 
         // Note: Ownership of raw data is transferred here
         HostApi123::MeteoRecord u_record{ issue_time,
@@ -1181,43 +1224,11 @@ bool Race::GetWeatherData()
 std::pair<double, double> Race::GetWindData(const timestamp ts, double lat, double lon) const
 {
     // TODO use std::expected
-    if (m_weatherdata->Empty())
+    if (m_pweatherdata->Empty())
         return { -1.0, -1.0 };
 
-    return m_weatherdata->GetInterpolatedValue(ts, lon, lat, MeteoRecord::WIND_VX,
-                                               MeteoRecord::WIND_VY);
-}
-
-double Race::GetSpeedThroughWater(double tws, double twa) const
-{
-    if (std::fabs(twa) <= kTwaZero || tws < kTwsZero)
-        return 0.0;
-
-    Json::Value v;
-    Json::FastWriter writer;
-
-    v["Source"] = "SAILONLINE_PI";
-    v["Type"] = "Request";
-    v["Msg"] = "WR_BOATDATA_REQUEST";
-    v["Data"] = "Speed";
-    v["Racenumber"] = m_id;
-    if (!m_waypoints.empty())
-    {
-        v["StartGUID"] = m_waypoints.front()->m_GUID.ToStdString();
-        v["EndGUID"] = m_waypoints.back()->m_GUID.ToStdString();
-    }
-    v["tws"] = tws;
-    v["twa"] = twa;
-
-    SendPluginMessage("WR_BOATDATA_REQUEST", writer.write(v));
-    Json::Value reply = m_sailonline_pi.GetJsonMessage();
-    if (reply != Json::nullValue && reply.isMember("BOAT SPEED"))
-        return reply["BOAT SPEED"].asDouble();
-
-    std::string errmsg
-        = (reply != Json::nullValue ? reply["Error"].asString() : "No data returned");
-    wxLogMessage("Invalid speed through water: %s", errmsg.c_str());
-    return -1.0;
+    return m_pweatherdata->GetInterpolatedValue(ts, lon, lat, MeteoRecord::WIND_VX,
+                                                MeteoRecord::WIND_VY);
 }
 
 std::pair<double, double> Race::GetBoatOptimalAngles(double tws) const
@@ -1392,8 +1403,8 @@ void Race::OptimizeManeuvers()
        * course change is less than the performance loss for directly jibing to
        * next_twa
        */
-            double stw_before_wind = GetSpeedThroughWater(p_dc->m_tws, 180.0);
-            double next_stw = GetSpeedThroughWater(p_dc->m_tws, next_twa);
+            double stw_before_wind = m_ppolardata->FindSpeed(180.0, mps(p_dc->m_tws));
+            double next_stw = m_ppolardata->FindSpeed(std::fabs(next_twa), mps(p_dc->m_tws));
 
             if (next_stw > 14.0)
             {
@@ -1445,7 +1456,7 @@ void Race::OptimizeManeuvers()
        * Strategy: Tack to 0� (zero boat speed) with no performance loss.
        * Change course to next_twa
        */
-            double next_speed = GetSpeedThroughWater(p_dc->m_tws, next_twa);
+            double next_speed = m_ppolardata->FindSpeed(std::fabs(next_twa), mps(p_dc->m_tws));
             // Performance loss for direct tack to next_twa
             double loss1 = get_performance_loss_tack_jibe(next_speed);
             // Performance loss for course change from 0° to next_twa
@@ -1487,6 +1498,8 @@ void Race::ForceTwaNearLimits(const int max_twa_deviation)
 
 void Race::EnrichDcs()
 {
+    // TODO For same cases, the start point needs to be initialized with the
+    // boat position, projected from the current position, course and speed
     auto previous_dc = m_dcs.begin();
 
     for (auto dc = m_dcs.begin(); dc != m_dcs.end(); ++dc)
@@ -1526,7 +1539,7 @@ void Race::EnrichDcs()
             }
         }
 
-        dc->m_stw = GetSpeedThroughWater(dc->m_tws, dc->m_twa);
+        dc->m_stw = m_ppolardata->FindSpeed(std::fabs(dc->m_twa), mps(dc->m_tws));
         auto [max_up, max_down] = GetBoatOptimalAngles(dc->m_tws);
         if (max_up > 180.0)
             max_up = 360.0 - max_up;
@@ -1627,7 +1640,7 @@ void Race::MakeTrack() const
             }
 
             // Get theoretical speed, performance and current speed
-            double theoretical_stw = GetSpeedThroughWater(tws, twa);
+            double theoretical_stw = m_ppolardata->FindSpeed(std::fabs(twa), mps(tws));
             if (theoretical_stw < 1E-3)
                 break; // Avoid infinite loop
             performance = get_performance(performance, theoretical_stw, previous_twa, twa);

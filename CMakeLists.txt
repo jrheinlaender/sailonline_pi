@@ -188,6 +188,8 @@ set(SRCS
     src/MeteoRecord.cpp
     src/MeteoRecordSet.cpp
     src/MeteoTimeline.cpp
+
+    src/PolarData.cpp
 )
 
 set(HDRS
@@ -203,6 +205,8 @@ set(HDRS
     include/MeteoRecord.h
     include/MeteoRecordSet.h
     include/MeteoTimeline.h
+
+    include/PolarData.h
 )
 
 add_definitions(-DPLUGIN_USE_SVG)

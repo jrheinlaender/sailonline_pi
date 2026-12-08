@@ -32,6 +32,7 @@ typedef void CURL;
 class PlugIn_Waypoint;
 class sailonline_pi;
 class MeteoTimeline;
+class PolarData;
 
 typedef std::chrono::time_point<std::chrono::system_clock, std::chrono::seconds> timestamp;
 
@@ -139,7 +140,10 @@ private:
     std::vector<std::shared_ptr<PlugIn_Waypoint>> m_waypoints;
 
     /// Stores the last GRIB data downloaded for this race
-    std::shared_ptr<MeteoTimeline> m_weatherdata;
+    std::shared_ptr<MeteoTimeline> m_pweatherdata;
+
+    /// Stores the boat polar for this race
+    std::shared_ptr<PolarData> m_ppolardata;
 
     /// Open connection to sailonline.org and get access token
     bool Login();
