@@ -136,10 +136,8 @@ double PolarData::FindSpeed(const double twa, const double tws) const
 
     std::size_t tws_idx = static_cast<std::size_t>(tws / m_tws_delta);
     std::size_t twa_idx = static_cast<std::size_t>(twa / m_twa_delta);
-    std::cout << "tws_idx=" << tws_idx << ", twa_idx=" << twa_idx << std::endl;
     double tws_k = std::fmod(tws, m_tws_delta);
     double twa_k = std::fmod(twa, m_twa_delta);
-    std::cout << "tws_k=" << tws_k << ", twa_k=" << twa_k << std::endl;
     return lerp2d(m_speeds[twa_idx][tws_idx], m_speeds[twa_idx][tws_idx + 1],
                   m_speeds[twa_idx + 1][tws_idx], m_speeds[twa_idx + 1][tws_idx + 1], tws_k, twa_k);
 }

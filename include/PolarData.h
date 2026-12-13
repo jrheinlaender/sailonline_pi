@@ -21,7 +21,6 @@
 #define _POLARDATA_H
 
 #include <vector>
-#include <array>
 
 /**
     * Class for managing boat polar data.
@@ -87,6 +86,11 @@ public:
     std::pair<double, double> FindOptimalAngles(const double tws);
 
 private:
+    /// Convenience method
+    double boatspeed(const std::size_t twa_idx, const std::size_t tws_idx) const
+    {
+        return m_speeds[twa_idx][tws_idx];
+    }
 
     /// Find optimal sailing angles for the tws at the given index in m_tws_values
     std::pair<double, double> FindOptimalAngles(const std::size_t tws_idx);

@@ -570,10 +570,15 @@ void SailonlineUi::OnMoveBoat(wxTimerEvent&)
     static double longitude;
     static double course;
     static double speed;
+    static double tws;
+    static double bs;
+    static double opt_up;
+    static double opt_down;
 
     if (timer_accumulated == 0 || m_tMoveBoat.IsOneShot())
     {
         std::tie(latitude, longitude, course, speed) = m_prace->GetBoatData();
+        std::tie(tws, bs, opt_up, opt_down) = m_prace->GetPolarData(latitude, longitude, course);
 
         if (latitude == 0.0 && longitude == 0.0 && course == 0.0 && speed == 0.0)
         {
@@ -586,6 +591,10 @@ void SailonlineUi::OnMoveBoat(wxTimerEvent&)
         m_ppanel->m_longitude->SetLabel(wxString::Format("%.5f", longitude));
         m_ppanel->m_course->SetLabel(wxString::Format("%.5f", course));
         m_ppanel->m_speed->SetLabel(wxString::Format("%.5f", speed));
+        m_ppanel->m_tws->SetLabel(wxString::Format("%.5f", tws));
+        m_ppanel->m_bs->SetLabel(wxString::Format("%.5f", bs));
+        m_ppanel->m_opt_up->SetLabel(wxString::Format("%.5f", opt_up));
+        m_ppanel->m_opt_down->SetLabel(wxString::Format("%.5f", opt_down));
 
         // Initialize timer for IsOneShot() case
         timer_accumulated = 0;

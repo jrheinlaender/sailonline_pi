@@ -946,6 +946,18 @@ std::tuple<double, double, double, double> Race::GetBoatData()
     return { latitude, longitude, course, speed };
 }
 
+std::tuple<double, double, double, double> Race::GetPolarData(const double latitude, const double longitude, const double course)
+{
+    const auto [tws, twd] = GetWindData(timestamp(std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch())), latitude, longitude);
+    double twa = std::fabs(twd - course); // Polar is symmetric
+    if (twa > 180.0) twa = 360.0 - twa;
+    const double bs = m_ppolardata->FindSpeed(twa, mps(tws));
+    const auto [opt_up, opt_down] = m_ppolardata->FindOptimalAngles(mps(tws));
+
+    return { tws, bs, opt_up, opt_down };
+}
+
 bool Race::GetWeatherInfo()
 {
     Login();

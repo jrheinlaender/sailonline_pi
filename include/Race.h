@@ -106,6 +106,9 @@ public:
     /// Get latitude, longitude, course and speed over ground of boat
     std::tuple<double, double, double, double> GetBoatData();
 
+    /// Get true wind speed, boat speed and optimal angles from polar
+    std::tuple<double, double, double, double> GetPolarData(const double latitude, const double longitude, const double course);
+
     /// Get information about last forecast (stored in m_weather_stamp)
     bool GetWeatherInfo();
 
