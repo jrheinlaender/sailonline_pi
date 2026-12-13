@@ -26,6 +26,7 @@
 namespace
 {
 static constexpr double kSpacingDelta = 1E-3;
+static constexpr double kTwsZero = 1E-3;
 }
 
 PolarData::PolarData()
@@ -66,6 +67,8 @@ bool PolarData::Initialize()
     if (initialized)
         return true;
 
+    m_optimal_angles.clear(); // Clear cache
+
     // Consistency checks
     if (m_tws_values.size() < 2 || m_twa_values.size() < 2 || m_speeds.empty())
         return false;
@@ -86,6 +89,10 @@ bool PolarData::Initialize()
     for (std::size_t i = 2; i < m_twa_values.size(); ++i)
         if (std::fabs(m_twa_values[i] - m_twa_values[i - 1] - m_twa_delta) > kSpacingDelta)
             return false;
+
+    m_optimal_angles.clear();
+    m_optimal_angles.resize(m_tws_values.size());
+    std::fill(m_optimal_angles.begin(), m_optimal_angles.end(), std::pair<double, double>{0.0, 0.0});
 
     // TODO: In a later version, interpolate missing data and/or regularize the spacing?
     initialized = true;
@@ -137,4 +144,145 @@ double PolarData::FindSpeed(const double twa, const double tws) const
                   m_speeds[twa_idx + 1][tws_idx], m_speeds[twa_idx + 1][tws_idx + 1], tws_k, twa_k);
 }
 
+namespace
+{
+double iterSolveOptimalAngle(const double low_bs, const double low_twa, const double high_bs,
+                             const double high_twa, const double twa_start)
+{
+
+    double d_twa = radians(high_twa - low_twa);
+    double d_bs = high_bs - low_bs;
+    double twa_low = radians(low_twa);
+    double twa_next = twa_start;
+    double twa;
+    unsigned it = 0;
+    do
+    {
+        twa = twa_next;
+        /**
+     * The range of atan() is -90 to 90 degrees, therefore true wind angles
+     * must be corrected. Note that using atan2() does not help. Since d_bs can
+     * be positive or negative, while the denominator is always positive, the
+     * result of atan2() will always be in the first or second quadrant.
+     */
+        twa_next = atan(d_bs / ((twa - twa_low) * d_bs + d_twa * low_bs));
+        if (twa > std::numbers::pi / 2)
+            twa_next += std::numbers::pi;
+        if (twa > 3 * std::numbers::pi / 2)
+            twa_next += std::numbers::pi;
+    } while (std::fabs(twa_next - twa) > 1E-5 && ++it < 20);
+
+    return twa_next;
+}
+}
+
+std::pair<double, double> PolarData::FindOptimalAngles(const std::size_t tws_idx) {
+  std::pair<double, double> result{0.0, 0.0};
+
+  if (!initialized)
+    return result;
+
+
+  if (m_optimal_angles[tws_idx] != std::pair<double, double>{0.0, 0.0})
+    return m_optimal_angles[tws_idx];
+
+  // Index 0 = upwind, index 1 = downwind
+  std::array<std::pair<std::size_t, double>, 2> vmg_max{std::pair<std::size_t, double>{0, 0.0}, std::pair<std::size_t, double>{0, 0.0}};
+
+  // Find twa for maximum vmg for upwind and downwind angles
+  for (const auto twa : m_twa_values)
+  {
+    std::size_t twa_idx = static_cast<std::size_t>(twa / m_twa_delta);
+    double vmg = cos(radians(twa)) * boatspeed(twa_idx, tws_idx);
+    if (twa <= 90.0) {
+        if (vmg > vmg_max[0].second)
+            vmg_max[0] = {twa_idx, vmg};
+    } else {
+        if (vmg > vmg_max[1].second)
+            vmg_max[1] = {twa_idx, vmg};
+    }
+  }
+
+
+  // interpolate the best vmg (as it often lies between entries in the polar)
+  for (int upwind = 1; upwind != -1; upwind -= 2)
+  {
+    double twa_idx_m = vmg_max[upwind == 1 ? 0 : 1].first;
+
+    if (twa_idx_m > 0 && twa_idx_m < m_twa_values.size() - 1) {
+        std::size_t twa_idx_l = twa_idx_m - 1;
+        std::size_t twa_idx_r = twa_idx_m + 1;
+        double twa_l = radians(m_twa_values[twa_idx_l]);
+        double twa_m = radians(m_twa_values[twa_idx_m]);
+        double twa_r = radians(m_twa_values[twa_idx_r]);
+        double bs_l = boatspeed(twa_idx_l, tws_idx);
+        double bs_m = boatspeed(twa_idx_m, tws_idx);
+        double bs_r = boatspeed(twa_idx_r, tws_idx);
+
+        /**
+        * Check gradient to decide whether extremum is left or right of max_twa
+        * Note that it is possible to have an extremum on either side
+        */
+        double d_bs_l  = bs_m - bs_l;
+        double d_bs_r  = bs_r - bs_m;
+        double d_twa_l = twa_m - twa_l;
+        double d_twa_r = twa_r - twa_m;
+        double vmg_l   = 0.0;
+        double vmg_r   = 0.0;
+        double twa   = twa_m; // Best guess at result
+
+        if (d_twa_l > 1E-6) {
+            double grad_l = d_bs_l / d_twa_l * cos(twa_m) - sin(twa_m) * bs_m;
+            if (grad_l * upwind < 0.0)
+                twa = iterSolveOptimalAngle(
+                            bs_l, twa_l,
+                            bs_m, twa_m, twa_m - 0.25 * d_twa_l);
+            // Find VMG from linear interpolated bs at twa
+            vmg_l = upwind * cos(twa) * (bs_m - (twa_m - twa) / d_twa_l * d_bs_l);
+        }
+        if (d_twa_r > 1E-6) {
+            double grad_r = d_bs_r / d_twa_r * cos(twa_m) - sin(twa_m) * bs_m;
+            if (grad_r * upwind > 0.0)
+                twa = iterSolveOptimalAngle(
+                            bs_m, twa_m,
+                            bs_r, twa_r, twa_m + 0.25 * d_twa_r);
+            vmg_r = upwind * cos(twa) * (bs_m + (twa - twa_m) / d_twa_r * d_bs_r);
+        }
+
+        if (upwind == 1)
+            result.first = degrees(vmg_l > vmg_r ? twa_l : twa_r);
+        else
+            result.second = degrees(vmg_l > vmg_r ? twa_l : twa_r);
+    }
+  }
+
+  // Cache result for further use
+  m_optimal_angles[tws_idx] = result;
+
+  return result;
+}
+
+std::pair<double, double> PolarData::FindOptimalAngles(const double tws) {
+  if (tws < 0)
+    return {-1.0, -1.0};
+
+  // Search polar rows between which the wind speed lies
+  std::size_t tws_idx = static_cast<std::size_t>(tws / m_tws_delta);
+
+  // No optimal angles can be found at zero wind speed
+  // TODO Use 45° and 135° as best guess?
+  if (tws_idx == 0 && m_tws_values.front() < kTwsZero)
+    return FindOptimalAngles(m_tws_values[1]); // Initialize() checks for m_tws_values.size() >= 2
+
+  if (tws_idx == m_tws_values.size() - 1)
+    return FindOptimalAngles(m_tws_values.back());
+
+  const auto opt_before = FindOptimalAngles(tws_idx);
+  const auto opt_after  = FindOptimalAngles(tws_idx + 1);
+
+  // Linear interpolation, could be improved by using 1st derivatives
+  double tws_ratio = std::fmod(tws, m_tws_delta);
+
+  return {std::lerp(opt_before.first, opt_after.first, tws_ratio),
+          std::lerp(opt_before.second, opt_after.second, tws_ratio)};
 }

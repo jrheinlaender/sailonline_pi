@@ -73,7 +73,24 @@ public:
      */
     double FindSpeed(const double twa, const double tws) const;
 
+    /**
+    * Optimal sailing angles (in degrees) for maximum VMG in each sailing
+    * direction. These values represent the wind angles that produce the best
+    * progress toward or away from the wind direction.
+    * The values are linearly interpolated.
+    *
+    * Calculated on-the-fly and then cached
+    *
+    * @param tws True wind speed
+    * @return upwind angle, downwind angle
+    */
+    std::pair<double, double> FindOptimalAngles(const double tws);
+
 private:
+
+    /// Find optimal sailing angles for the tws at the given index in m_tws_values
+    std::pair<double, double> FindOptimalAngles(const std::size_t tws_idx);
+
     /// Flag for initialization
     bool initialized;
 
@@ -92,6 +109,9 @@ private:
     /// Data for faster lookup
     double m_tws_delta;
     double m_twa_delta;
+
+    /// Cache for optimal VMG angles
+    std::vector<std::pair<double, double>> m_optimal_angles;
 };
 
 #endif

@@ -1234,30 +1234,7 @@ std::pair<double, double> Race::GetWindData(const timestamp ts, double lat, doub
 
 std::pair<double, double> Race::GetBoatOptimalAngles(double tws) const
 {
-    Json::Value v;
-    Json::FastWriter writer;
-
-    v["Source"] = "SAILONLINE_PI";
-    v["Type"] = "Request";
-    v["Msg"] = "WR_BOATDATA_REQUEST";
-    v["Data"] = "Angles";
-    v["Racenumber"] = m_id;
-    if (!m_waypoints.empty())
-    {
-        v["StartGUID"] = m_waypoints.front()->m_GUID.ToStdString();
-        v["EndGUID"] = m_waypoints.back()->m_GUID.ToStdString();
-    }
-    v["tws"] = tws;
-
-    SendPluginMessage("WR_BOATDATA_REQUEST", writer.write(v));
-    Json::Value reply = m_sailonline_pi.GetJsonMessage();
-    if (reply != Json::nullValue && reply.isMember("OPT UP") && reply.isMember("OPT DOWN"))
-        return { reply["OPT UP"].asDouble(), reply["OPT DOWN"].asDouble() };
-
-    std::string errmsg
-        = (reply != Json::nullValue ? reply["Error"].asString() : "No data returned");
-    wxLogMessage("Invalid optimal angles: %s", errmsg.c_str());
-    return { -1.0, -1.0 };
+    return m_ppolardata->FindOptimalAngles(tws);
 }
 
 void Race::SimplifyDcs(const int max_course_delta, const int max_twa_delta)
@@ -1541,7 +1518,7 @@ void Race::EnrichDcs()
         }
 
         dc->m_stw = m_ppolardata->FindSpeed(std::fabs(dc->m_twa), mps(dc->m_tws));
-        auto [max_up, max_down] = GetBoatOptimalAngles(dc->m_tws);
+        auto [max_up, max_down] = GetBoatOptimalAngles(mps(dc->m_tws));
         if (max_up > 180.0)
             max_up = 360.0 - max_up;
         if (max_down > 180.0)
