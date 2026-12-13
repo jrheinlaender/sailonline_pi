@@ -181,6 +181,7 @@ set(SRCS
     src/Sailonline.cpp
     src/SailonlineUi.cpp
     src/SailonlineUiBase.cpp
+    src/Utility.cpp
     src/FromTrackDialog.cpp
     src/DcModifyDialog.cpp
     src/Race.cpp
@@ -198,6 +199,7 @@ set(HDRS
     include/Sailonline.h
     include/SailonlineUi.h
     include/SailonlineUiBase.h
+    include/Utility.h
     include/FromTrackDialog.h
     include/DcModifyDialog.h
     include/Race.h

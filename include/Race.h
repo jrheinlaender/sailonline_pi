@@ -107,7 +107,8 @@ public:
     std::tuple<double, double, double, double> GetBoatData();
 
     /// Get true wind speed, boat speed and optimal angles from polar
-    std::tuple<double, double, double, double> GetPolarData(const double latitude, const double longitude, const double course);
+    std::tuple<double, double, double, double>
+    GetPolarData(const double latitude, const double longitude, const double course);
 
     /// Get information about last forecast (stored in m_weather_stamp)
     bool GetWeatherInfo();

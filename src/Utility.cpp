@@ -17,11 +17,14 @@
  *   51 Franklin Street, Fifth Floor, Boston, MA 02110-1301,  USA.         *
  ***************************************************************************/
 
+#include <numbers>
+#include <cmath>
+
 #include "Utility.h"
 
-double radians(const double value) { return kPi * value / 180.0; }
+double radians(const double value) { return std::numbers::pi * value / 180.0; }
 
-double degrees(const double value) { return 180.0 * value / kPi; }
+double degrees(const double value) { return 180.0 * value / std::numbers::pi; }
 
 double knots(const double value) { return value * 3600.0 / kNm; }
 

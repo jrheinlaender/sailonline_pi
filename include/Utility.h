@@ -20,15 +20,6 @@
 #ifndef _UTILITY_H_
 #define _UTILITY_H_
 
-#include <cmath>
-
-// Note: C++20 has std::numbers::pi, but there is no unified way of checking for C++20
-#if !defined(M_PI)
-static constexpr double kPi = 2 * std::acos(0.0);
-#else
-static constexpr double kPi = M_PI;
-#endif
-
 // One nautical mile in meters
 static constexpr double kNm = 1852.0;
 
