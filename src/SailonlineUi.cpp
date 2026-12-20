@@ -24,13 +24,12 @@
 #include <wx/wx.h>
 #include <wx/clipbrd.h>
 
-// #include <ocpn_plugin.h>
-
 #include "DcModifyDialog.h"
 #include "ocpn_plugin.h"
 #include "sailonline_pi.h"
 #include "SailonlineUi.h"
 #include "Sailonline.h"
+#include "Utility.h"
 #include "Race.h"
 #include "FromTrackDialog.h"
 
@@ -423,25 +422,21 @@ void SailonlineUi::FillDcList()
         m_ppanel->m_pdclist->SetItem(index, 0,
                                      std::format("{:%Y/%m/%d %H:%M:%S}", dc->m_timestamp));
         m_ppanel->m_pdclist->SetItem(index, 1, dc->m_is_twa ? "twa" : "cc");
-        m_ppanel->m_pdclist->SetItem(index, 2, wxString::Format("%03.3f", dc->m_course));
-        m_ppanel->m_pdclist->SetItem(index, 3, wxString::Format("%03.3f", dc->m_twa));
-        m_ppanel->m_pdclist->SetItem(index, 4, wxString::Format("%03.3f", dc->m_stw));
-        m_ppanel->m_pdclist->SetItem(index, 5,
-                                     wxString::Format("%03.3f", std::fabs(dc->m_twa) < 90.0
-                                                                    ? dc->m_opt_upwind
-                                                                    : dc->m_opt_downwind));
+        m_ppanel->m_pdclist->SetItem(index, 2, wxString::Format("%03.3f", dc->m_course.compass()));
+        m_ppanel->m_pdclist->SetItem(index, 3, wxString::Format("%03.3f", dc->m_twa.degrees()));
+        m_ppanel->m_pdclist->SetItem(index, 4, wxString::Format("%03.3f", knots(dc->m_stw)));
+        m_ppanel->m_pdclist->SetItem(
+            index, 5,
+            wxString::Format(
+                "%03.3f", (dc->m_twa.upwind() ? dc->m_opt_upwind : dc->m_opt_downwind).degrees()));
         m_ppanel->m_pdclist->SetItem(index, 6,
                                      wxString::Format("%03.3f", dc->m_perf_begin * 100.0));
         m_ppanel->m_pdclist->SetItem(index, 7, wxString::Format("%03.3f", dc->m_perf_end * 100.0));
         m_ppanel->m_pdclist->SetItem(index, 8, toSDMM_PlugIn(1, dc->m_lat_start, 1));
         m_ppanel->m_pdclist->SetItem(index, 9, toSDMM_PlugIn(2, dc->m_lon_start, 1));
-        m_ppanel->m_pdclist->SetItem(index, 10, wxString::Format("%03.3f", dc->m_tws));
-        double twd = dc->m_twa + dc->m_course;
-        if (twd < 0.0)
-            twd += 360.0;
-        if (twd > 360.0)
-            twd -= 360.0;
-        m_ppanel->m_pdclist->SetItem(index, 11, wxString::Format("%03.3f", twd));
+        m_ppanel->m_pdclist->SetItem(index, 10, wxString::Format("%03.3f", knots(dc->m_tws)));
+        Direction twd = dc->m_course.get_wind(dc->m_twa);
+        m_ppanel->m_pdclist->SetItem(index, 11, wxString::Format("%03.3f", twd.compass()));
 
         previous_dc = dc;
     }
@@ -476,15 +471,15 @@ void SailonlineUi::OnDcFromTrack(wxCommandEvent&)
             if (waypoint == first_waypoint)
                 continue;
 
-            double bearing, distance;
+            double compass_direction, distance;
             auto wp = *waypoint;
             auto first_wp = *first_waypoint;
             DistanceBearingMercator_Plugin(wp->m_lat, wp->m_lon, first_wp->m_lat, first_wp->m_lon,
-                                           &bearing, &distance);
+                                           &compass_direction, &distance);
 
-            dcs.emplace_back(
-                Dc{ timestamp(std::chrono::seconds(first_wp->m_CreateTime.FromUTC().GetTicks())),
-                    first_wp->m_lat, first_wp->m_lon, bearing, false });
+            dcs.emplace_back(Dc{
+                timestamp(std::chrono::seconds(first_wp->m_CreateTime.FromUTC().GetTicks())),
+                first_wp->m_lat, first_wp->m_lon, Direction(compass_direction).from_compass() });
 
             first_waypoint = waypoint;
         }
@@ -516,7 +511,8 @@ void SailonlineUi::OnCopyDcs(wxCommandEvent&)
     {
         wxString timestamp = std::format("{:%Y/%m/%d %H:%M:%S}", dc.m_timestamp);
         wxString coursetype = (dc.m_is_twa ? "twa" : "cc");
-        wxString course = wxString::Format("%03.3f", dc.m_is_twa ? dc.m_twa : dc.m_course);
+        wxString course
+            = wxString::Format("%03.3f", dc.m_is_twa ? dc.m_twa.degrees() : dc.m_course.compass());
 
         wxString line;
         line.Printf("%s %s %s %c", timestamp, coursetype, course, '\n');
@@ -568,12 +564,12 @@ void SailonlineUi::OnMoveBoat(wxTimerEvent&)
     static int timer_accumulated = 0;
     static double latitude;
     static double longitude;
-    static double course;
+    static Direction course;
     static double speed;
     static double tws;
     static double bs;
-    static double opt_up;
-    static double opt_down;
+    static Twa opt_up;
+    static Twa opt_down;
 
     if (timer_accumulated == 0 || m_tMoveBoat.IsOneShot())
     {
@@ -589,12 +585,12 @@ void SailonlineUi::OnMoveBoat(wxTimerEvent&)
         // Update GUI
         m_ppanel->m_latitude->SetLabel(wxString::Format("%.5f", latitude));
         m_ppanel->m_longitude->SetLabel(wxString::Format("%.5f", longitude));
-        m_ppanel->m_course->SetLabel(wxString::Format("%.5f", course));
-        m_ppanel->m_speed->SetLabel(wxString::Format("%.5f", speed));
-        m_ppanel->m_tws->SetLabel(wxString::Format("%.5f", tws));
-        m_ppanel->m_bs->SetLabel(wxString::Format("%.5f", bs));
-        m_ppanel->m_opt_up->SetLabel(wxString::Format("%.5f", opt_up));
-        m_ppanel->m_opt_down->SetLabel(wxString::Format("%.5f", opt_down));
+        m_ppanel->m_course->SetLabel(wxString::Format("%.5f", course.compass()));
+        m_ppanel->m_speed->SetLabel(wxString::Format("%.5f", knots(speed)));
+        m_ppanel->m_tws->SetLabel(wxString::Format("%.5f", knots(tws)));
+        m_ppanel->m_bs->SetLabel(wxString::Format("%.5f", knots(bs)));
+        m_ppanel->m_opt_up->SetLabel(wxString::Format("%.5f", opt_up.degrees()));
+        m_ppanel->m_opt_down->SetLabel(wxString::Format("%.5f", opt_down.degrees()));
 
         // Initialize timer for IsOneShot() case
         timer_accumulated = 0;
@@ -611,8 +607,9 @@ void SailonlineUi::OnMoveBoat(wxTimerEvent&)
                                + ",A")
                    + "\r\n");
     // Set course and speed
-    PushNMEABuffer(addCheckSum("IIVTG," + std::to_string(course) + ",T,,M," + std::to_string(speed)
-                               + ",N," + std::to_string(speed * 1.852) + ",K," + "A")
+    PushNMEABuffer(addCheckSum("IIVTG," + std::to_string(course.compass()) + ",T,,M,"
+                               + std::to_string(knots(speed)) + ",N," + std::to_string(kph(speed))
+                               + ",K," + "A")
                    + "\r\n");
 
     timer_accumulated += m_tMoveBoat.GetInterval();

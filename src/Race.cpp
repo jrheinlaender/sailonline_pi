@@ -26,6 +26,7 @@
 
 #include <pugixml.hpp>
 
+#include <ocpn_plugin.h>
 #include "sailonline_pi.h"
 #include "Sailonline.h"
 #include "Utility.h"
@@ -47,45 +48,45 @@ Race::~Race() {}
 namespace
 {
 // Constants local to this file
-/// Use this to approximate zero TWA
+/// Use this to approximate zero TWS (in meters per second)
+static constexpr double kTwsZero = 1E-3;
+/// Use this to approximate zero TWA (in radians)
 static constexpr double kTwaZero = 1E-3;
 } // namespace
 
 namespace
 {
-// TODO duplicate code with WR plugin
-
 // Performance loss is half the boat speed after the tack/jibe, in percent.
-double get_performance_loss_tack_jibe(const double stw) { return 0.5 * stw / 100.0; }
+double get_performance_loss_tack_jibe(const double stw) { return knots(stw) / 200.0; }
 
 // Performance loss is ca. 0.07% per degree
 // Assumes that first_twa and next_twa have the same sign
-double get_performance_loss_course_change(const double first_twa, const double next_twa)
+double get_performance_loss_course_change(const Twa first_twa, const Twa next_twa)
 {
-    return std::fabs(next_twa - first_twa) / 180.0 * M_PI / 25.0;
+    // Note that course_change() selects the smaller of the two possible course changes
+    return std::fabs(first_twa.twa_change(next_twa)) / 25.0;
 }
 
-double get_performance(const double performance, const double theoretical_stw,
-                       const double first_twa, const double next_twa)
+double get_performance(const double performance, const double theoretical_stw, const Twa first_twa,
+                       const Twa next_twa)
 {
     if (performance < 0.93)
         return performance;
 
-    if (first_twa * next_twa > 0)
-    {
-        // Course change
-        return performance - get_performance_loss_course_change(first_twa, next_twa);
-    }
-    else
-    {
+    if (first_twa.is_tack_or_jibe(next_twa))
         // Tack or jibe
-        return performance - get_performance_loss_tack_jibe(theoretical_stw * performance);
-    }
+        return performance * (1.0 - get_performance_loss_tack_jibe(theoretical_stw * performance));
+    else
+        // Course change
+        return performance * (1.0 - get_performance_loss_course_change(first_twa, next_twa));
 }
 
-double get_recovery_step(const double performance, const double step_seconds, const double stw)
+double get_recovery_step(const double performance, const double step_seconds,
+                         const double theoretical_stw)
 {
-    return std::min(1.0, performance + step_seconds * 3.0 / (20.0 * stw) / 100.0);
+    return std::min(
+        1.0,
+        performance + step_seconds * 3.0 / (20.0 * knots(theoretical_stw * performance)) / 100.0);
 }
 
 double get_recovery(const double performance, const double time_seconds,
@@ -96,44 +97,44 @@ double get_recovery(const double performance, const double time_seconds,
     if (time_seconds <= 0.0)
         return performance;
 
-    std::cout << "Recovery from " << performance << " at " << theoretical_stw << " kn in "
+    std::cout << "Recovery from " << performance << " at " << knots(theoretical_stw) << " kn in "
               << time_seconds << " s" << std::endl;
 
-    double jump = std::min(time_seconds, 10.0); // TODO Find correct value for jump
-    double current_stw = theoretical_stw * performance;
+    const double jump = 10.0; // TODO Might be 30.0 seconds if no DC for a long time
     double newperformance = performance;
-    double current_time;
+    double current_time = 0.0;
 
-    // TODO Find closed formula for this
-    for (current_time = jump; current_time <= time_seconds; current_time += jump)
+    while (current_time < time_seconds)
     {
-        newperformance = get_recovery_step(newperformance, jump, current_stw);
+        double step = std::min(jump, time_seconds - current_time);
+        newperformance = get_recovery_step(newperformance, jump, theoretical_stw);
+
         if (newperformance >= 1.0)
             return 1.0;
 
-        current_stw = theoretical_stw * newperformance;
+        current_time += step;
     }
-
-    // Remaining fractional jump
-    double remainder = time_seconds - current_time;
-    if (remainder > 0.0)
-        return get_recovery_step(newperformance, remainder, current_stw);
 
     return newperformance;
 }
 } // namespace
 
-Dc::Dc(const timestamp ts, const double lat_start, const double lon_start, const double course,
-       const bool is_twa)
+Dc::Dc(const timestamp ts, const double lat_start, const double lon_start, const Direction dir)
     : m_timestamp(ts)
     , m_lat_start(lat_start)
     , m_lon_start(lon_start)
-    , m_is_twa(is_twa)
+    , m_course(dir)
+    , m_is_twa(false)
 {
-    if (m_is_twa)
-        m_twa = course;
-    else
-        m_course = course;
+}
+
+Dc::Dc(const timestamp ts, const double lat_start, const double lon_start, const Twa twa)
+    : m_timestamp(ts)
+    , m_lat_start(lat_start)
+    , m_lon_start(lon_start)
+    , m_twa(twa)
+    , m_is_twa(true)
+{
 }
 
 std::vector<std::string> Race::GetErrors()
@@ -500,15 +501,14 @@ bool Race::DownloadPolar()
    *   <type>TP-52</type>
    *   <vpp>
    *     <name>TP 52</name>
-   *     <tws_splined>0 1 2 ... 39</tws_splined> # knots
-   *     <twa_splined>0 1 2 ... 180</twa_splined> # degrees
-   *     <bs_splined>0 0 ... 0; 0.25 0.27 .. 0.71; ... </bs_splined> # m/s
+   *     <tws_splined>0 1 2 ... 39</tws_splined> # meters per second, integer
+   *     <twa_splined>0 1 2 ... 180</twa_splined> # degrees, integer
+   *     <bs_splined>0 0 ... 0; 0.25 0.27 .. 0.71; ... </bs_splined> # knots
    *   </vpp>
    * </boat>
    */
 
     // Get boat polar
-    // TODO Use spline interpolation as indicated by XML format
     pugi::xml_node node_tws = race_doc.select_node("/race/boat/vpp/tws_splined").node();
     pugi::xml_node node_twa = race_doc.select_node("/race/boat/vpp/twa_splined").node();
     pugi::xml_node node_bs = race_doc.select_node("/race/boat/vpp/bs_splined").node();
@@ -561,7 +561,7 @@ bool Race::DownloadPolar()
         }
         polar_file.Write(std::to_string(twa));
         polar_file.Write(";");
-        twa_values.emplace_back(twa); // TODO degrees ???
+        twa_values.emplace_back(radians(twa));
 
         std::string bs_line;
         if (!std::getline(bss_stream, bs_line, ';'))
@@ -592,7 +592,7 @@ bool Race::DownloadPolar()
             polar_file.Write(std::to_string(bs));
             if (!bss_line.eof())
                 polar_file.Write(";");
-            speed_values[speed_idx++] = bs; // TODO m/s ???
+            speed_values[speed_idx++] = mps(bs);
         }
         polar_file.Write("\n");
         m_ppolardata->AppendSpeeds(std::move(speed_values));
@@ -715,8 +715,14 @@ std::list<Dc> Race::GetSolDcs()
    *     <cmd>
    *         <id>152574788</id>
    *         <type>cc</type>
-   *         <value>2.70550468669</value> # radians
+   *         <value>2.70550468669</value> # radians from 0 to 2 * pi
    *         <time>2026/11/10 20:48:50 UTC</time>
+   *     </cmd>
+   *     <cmd>
+   *         <id>152574789</id>
+   *         <type>twa</type>
+   *         <value>-0.962846</value> # radians from -pi to +pi
+   *         <time>2026/11/10 21:48:50 UTC</time>
    *     </cmd>
    *     ...
    * </commands>
@@ -732,7 +738,7 @@ std::list<Dc> Race::GetSolDcs()
             std::string err_msg{ "" };
             int id = pugi_get_int(node_cmd.child("id"), err_msg);
             std::string type = node_cmd.child("type").first_child().value();
-            double course = pugi_get_double(node_cmd.child("value"), err_msg) / M_PI * 180.0;
+            double course = pugi_get_double(node_cmd.child("value"), err_msg);
             std::string time = node_cmd.child("time").first_child().value();
 
             if (!err_msg.empty())
@@ -745,7 +751,12 @@ std::list<Dc> Race::GetSolDcs()
             timestamp ts;
             std::chrono::from_stream(ss, "%Y/%m/%d %H:%M:%S UTC", ts);
 
-            result.emplace_back(Dc{ ts, -1.0, -1.0, course, (type == "twa") });
+            if (type == "twa")
+                result.emplace_back(Dc{ ts, -1.0, -1.0, Twa(course) });
+            else
+                result.emplace_back(
+                    Dc{ ts, -1.0, -1.0, Direction(degrees(course)).from_compass() });
+
             result.back().id = id;
         }
     }
@@ -793,7 +804,6 @@ bool Race::UploadDcs()
 
     for (auto dc = m_dcs.begin(); dc != m_dcs.end(); ++dc)
     {
-        // Skip DCs in the past
         double delay = std::chrono::duration_cast<std::chrono::seconds>(
                            dc->m_timestamp - std::chrono::system_clock::now())
                            .count()
@@ -818,16 +828,16 @@ bool Race::UploadDcs()
         if (delay < 0.0)
             continue;
 
-        double course = (dc->m_is_twa ? dc->m_twa : dc->m_course);
+        double course = (dc->m_is_twa ? dc->m_twa.value() : radians(dc->m_course.compass()));
 
         wxString result;
         // TODO calculating delay from current time may introduce errors depending
         // on how long the POST operation takes
-        _OCPN_DLStatus status = OCPN_postDataHttp(
-            SetPlaceholders(SolApi::kSolDelayedCreateUrl),
-            "command=" + std::string(dc->m_is_twa ? "twa" : "cc") + "&value="
-                + std::to_string(course * M_PI / 180.0) + "&delay=" + std::to_string(delay),
-            result, 60);
+        _OCPN_DLStatus status
+            = OCPN_postDataHttp(SetPlaceholders(SolApi::kSolDelayedCreateUrl),
+                                "command=" + std::string(dc->m_is_twa ? "twa" : "cc") + "&value="
+                                    + std::to_string(course) + "&delay=" + std::to_string(delay),
+                                result, 60);
 
         if (status != OCPN_DL_NO_ERROR)
         {
@@ -881,7 +891,7 @@ const std::list<Dc>& Race::GetDcs() const { return m_dcs; }
 
 std::list<Dc>& Race::GetDcs() { return m_dcs; }
 
-std::tuple<double, double, double, double> Race::GetBoatData()
+std::tuple<double, double, Direction, double> Race::GetBoatData()
 {
     Login();
 
@@ -918,7 +928,7 @@ std::tuple<double, double, double, double> Race::GetBoatData()
    *         <twa>-1.44488360875</twa> # in radians
    *         <twd>0.662688729491</twd> # in radians
    *         <tws>7.85210627021</tws>  # in m/s
-   *         <sog>20.4389749219</sog>  # in kn
+   *         <sog>20.4389749219</sog>  # in m/s
    *         <efficiency>1.0</efficiency>
    *         <dtg>288.38021393</dtg>   # distance to go in nautical miles
    *         <dbl>4.81106013291</dbl>  # distance behind leader
@@ -935,28 +945,26 @@ std::tuple<double, double, double, double> Race::GetBoatData()
     std::string err_msg{ "" };
     double latitude = pugi_get_double(boatdata_doc, "/data/boat/lat", err_msg);
     double longitude = pugi_get_double(boatdata_doc, "/data/boat/lon", err_msg);
-    double course = pugi_get_double(boatdata_doc, "/data/boat/cog", err_msg) / M_PI * 180.0;
-    double speed = pugi_get_double(boatdata_doc, "/data/boat/sog", err_msg);
+    double course = pugi_get_double(boatdata_doc, "/data/boat/cog", err_msg);
+    double speed = mps(pugi_get_double(boatdata_doc, "/data/boat/sog", err_msg));
     if (!err_msg.empty())
     {
         m_errors.push_back("Invalid boat data: " + err_msg);
         return {};
     }
 
-    return { latitude, longitude, course, speed };
+    return { latitude, longitude, Direction(degrees(course)).from_compass(), speed };
 }
 
-std::tuple<double, double, double, double>
-Race::GetPolarData(const double latitude, const double longitude, const double course)
+std::tuple<double, double, Twa, Twa>
+Race::GetPolarData(const double latitude, const double longitude, const Direction course)
 {
     const auto [tws, twd] = GetWindData(timestamp(std::chrono::duration_cast<std::chrono::seconds>(
                                             std::chrono::system_clock::now().time_since_epoch())),
                                         latitude, longitude);
-    double twa = std::fabs(twd - course); // Polar is symmetric
-    if (twa > 180.0)
-        twa = 360.0 - twa;
-    const double bs = m_ppolardata->FindSpeed(twa, mps(tws));
-    const auto [opt_up, opt_down] = m_ppolardata->FindOptimalAngles(mps(tws));
+    Twa twa(twd, course);
+    const double bs = m_ppolardata->FindSpeed(twa.abs(), tws);
+    const auto [opt_up, opt_down] = m_ppolardata->FindOptimalAngles(tws);
 
     return { tws, bs, opt_up, opt_down };
 }
@@ -1053,7 +1061,7 @@ bool Race::GetWeatherData()
    *     <frame target_time="2026/02/22 09:00:00">
    *       <U>5.346 4.846 ... -4.734 (lat_n_points values);
    *          -4.893 ... -4.773;
-   *           ... (lon_n_points sets)
+   *           ... (lon_n_points sets, units are meters per second)
    *       </U/>
    *       <V>-7.146 -4.946 ... 2.374; ...<V>
    *     </frame>
@@ -1112,10 +1120,10 @@ bool Race::GetWeatherData()
         std::stringstream v_stream(node_v.first_child().value());
         double* u_raw = new double[lat_num * lon_num];
         double* v_raw = new double[lat_num * lon_num];
-        auto p_u_grid_raw = std::make_shared<std::vector<std::vector<double>>>();
-        auto p_v_grid_raw = std::make_shared<std::vector<std::vector<double>>>();
-        p_u_grid_raw->reserve(lon_num);
-        p_v_grid_raw->reserve(lon_num);
+        auto p_u_grid = std::make_shared<std::vector<std::vector<double>>>();
+        auto p_v_grid = std::make_shared<std::vector<std::vector<double>>>();
+        p_u_grid->reserve(lon_num);
+        p_v_grid->reserve(lon_num);
         std::vector<double> u_vec(lat_num);
         std::vector<double> v_vec(lat_num);
         std::string u_str;
@@ -1145,8 +1153,8 @@ bool Race::GetWeatherData()
             ++j;
             if (j >= lat_num)
             {
-                p_u_grid_raw->emplace_back(u_vec);
-                p_v_grid_raw->emplace_back(v_vec);
+                p_u_grid->emplace_back(u_vec);
+                p_v_grid->emplace_back(v_vec);
                 j = 0;
                 ++i;
             }
@@ -1172,12 +1180,12 @@ bool Race::GetWeatherData()
         }
 
         MeteoRecord u_grid{
-            frame_time, MeteoRecord::WIND_VX, lon_min, lon_max, lat_min, lat_max, lon_num,
-            lat_num,    p_u_grid_raw
+            frame_time, MeteoRecord::WIND_VX, lon_min, lon_max, lat_min, lat_max, lon_num, lat_num,
+            p_u_grid
         };
         MeteoRecord v_grid{
-            frame_time, MeteoRecord::WIND_VY, lon_min, lon_max, lat_min, lat_max, lon_num,
-            lat_num,    p_v_grid_raw
+            frame_time, MeteoRecord::WIND_VY, lon_min, lon_max, lat_min, lat_max, lon_num, lat_num,
+            p_v_grid
         };
         MeteoRecordSet record_set{ frame_time };
         record_set.Add(MeteoRecord::WIND_VX, u_grid);
@@ -1237,28 +1245,28 @@ bool Race::GetWeatherData()
     return true;
 }
 
-std::pair<double, double> Race::GetWindData(const timestamp ts, double lat, double lon) const
+std::pair<double, Direction> Race::GetWindData(const timestamp ts, const double lat,
+                                               const double lon) const
 {
     // TODO use std::expected
     if (m_pweatherdata->Empty())
         return { -1.0, -1.0 };
 
-    return m_pweatherdata->GetInterpolatedValue(ts, lon, lat, MeteoRecord::WIND_VX,
-                                                MeteoRecord::WIND_VY);
+    auto [tws, twd] = m_pweatherdata->GetInterpolatedValue(ts, lon, lat, MeteoRecord::WIND_VX,
+                                                           MeteoRecord::WIND_VY);
+    // True wind direction from Grib is metereological direction
+    return { tws, twd.from_metereological() };
 }
 
-std::pair<double, double> Race::GetBoatOptimalAngles(double tws) const
+std::pair<Twa, Twa> Race::GetBoatOptimalAngles(const double tws) const
 {
     return m_ppolardata->FindOptimalAngles(tws);
 }
 
-void Race::SimplifyDcs(const int max_course_delta, const int max_twa_delta)
+void Race::SimplifyDcs(const double max_course_delta, const double max_twa_delta)
 {
     if (m_dcs.size() < 2)
         return;
-
-    // TODO This must use the functionality already implemented in WR plugin to
-    // simplify the route
 
     // Current leg is from first_dc to last_dc
     auto first_dc = m_dcs.begin(); // First DC of a leg
@@ -1268,12 +1276,8 @@ void Race::SimplifyDcs(const int max_course_delta, const int max_twa_delta)
 
     for (auto dc = second_dc; dc != m_dcs.end();)
     {
-        double diff_course = std::fabs(dc->m_course - first_dc->m_course);
-        double diff_twa = std::fabs(dc->m_twa - first_dc->m_twa);
-        if (diff_course > 360.0)
-            diff_course -= 360.0;
-        if (diff_twa > 360.0)
-            diff_twa -= 360.0;
+        double diff_course = std::fabs(dc->m_course.course_change(first_dc->m_course));
+        double diff_twa = std::fabs(dc->m_twa.twa_change(first_dc->m_twa));
 
         // Check for minimal course or twa changes and delete unnecessary waypoints
         // TODO Make limits for course/twa change configurable and maybe depend on
@@ -1281,10 +1285,11 @@ void Race::SimplifyDcs(const int max_course_delta, const int max_twa_delta)
         // TODO No land collision check!!!
         wxLogMessage("First DC: %3.3f, TWA %3.3f, last DC: %3.3f, TWA %3.3f, this DC: "
                      "%3.3f, TWA %3.3f",
-                     first_dc->m_course, first_dc->m_twa, last_dc->m_course, last_dc->m_twa,
-                     dc->m_course, dc->m_twa);
+                     first_dc->m_course.compass(), first_dc->m_twa.degrees(),
+                     last_dc->m_course.compass(), last_dc->m_twa.degrees(), dc->m_course.compass(),
+                     dc->m_twa.degrees());
 
-        if (diff_course < double(max_course_delta) && (!first_dc->m_is_twa || first_dc == last_dc))
+        if (diff_course < max_course_delta && (!first_dc->m_is_twa || first_dc == last_dc))
         {
             wxLogMessage("Continuing current leg because of minimal course change");
             first_dc->m_is_twa = false;
@@ -1295,7 +1300,7 @@ void Race::SimplifyDcs(const int max_course_delta, const int max_twa_delta)
             dc = last_dc;
             ++dc;
         }
-        else if (diff_twa < double(max_twa_delta) && (first_dc->m_is_twa || first_dc == last_dc))
+        else if (diff_twa < max_twa_delta && (first_dc->m_is_twa || first_dc == last_dc))
         {
             wxLogMessage("Continuing current leg because of minimal twa change");
             first_dc->m_is_twa = true;
@@ -1313,19 +1318,23 @@ void Race::SimplifyDcs(const int max_course_delta, const int max_twa_delta)
             {
                 // TODO calculate exact twa that will bring us from
                 // start to end waypoint when course is finalized
-                first_dc->m_twa = 0.5 * (first_dc->m_twa + last_dc->m_twa);
+                first_dc->m_twa = first_dc->m_twa.average(last_dc->m_twa);
+                double new_course;
                 double new_dist;
                 DistanceBearingMercator_Plugin(last_dc->m_lat_start, last_dc->m_lon_start,
                                                first_dc->m_lat_start, first_dc->m_lon_start,
-                                               &first_dc->m_course, &new_dist);
-                wxLogMessage("Wrote DC: %3.3f, TWA %3.3f", first_dc->m_course, first_dc->m_twa);
+                                               &new_course, &new_dist);
+                first_dc->m_course = Direction(new_course).from_compass();
+                wxLogMessage("Wrote DC: %3.3f, TWA %3.3f", first_dc->m_course.compass(),
+                             first_dc->m_twa.degrees());
                 first_dc = last_dc;
                 // Note: dc must not be incremented, leg between first_dc and dc has not
                 // been investigated yet
             }
             else
             {
-                wxLogMessage("Wrote DC: %3.3f, TWA %3.3f", first_dc->m_course, first_dc->m_twa);
+                wxLogMessage("Wrote DC: %3.3f, TWA %3.3f", first_dc->m_course.compass(),
+                             first_dc->m_twa.degrees());
                 first_dc = dc;
                 last_dc = dc;
                 ++dc;
@@ -1343,68 +1352,74 @@ namespace
 // TODO Make that precise in calculation below, depending on actual speed
 // TODO Give safety margin for weather beyond next forecast
 static constexpr double max_recovery = (6.0 + 10.0) * 3.0 / (20.0 * 5.0) / 100.0;
-static constexpr double course_change_for_max_loss = (0.07 + max_recovery) * 180.0 / M_PI * 25.0;
+static constexpr double course_change_for_max_loss = (0.07 + max_recovery) * 25.0;
 } // namespace
 
 void Race::OptimizeManeuvers()
 {
     // Note: This assumes that EnrichDcs() has been called
-    // TODO If this is called twice on the same list, it will create duplicate
-    // TWAs
+    // TODO If this is called twice on the same list, it will create duplicate TWAs
     // Note: This assumes a symmetric polar throughout
     // Note: A course change of exactly 180 degrees will be treated as a tack
     // (not sure what SOL does)
     // TODO Take into account that performance may not be 100% to start with!!
-    double first_twa = m_dcs.begin()->m_twa;
+    Twa first_twa = m_dcs.begin()->m_twa;
     auto second_dc = m_dcs.begin();
     ++second_dc;
 
     for (auto p_dc = second_dc; p_dc != m_dcs.end(); ++p_dc)
     {
-        double next_twa = p_dc->m_twa;
-        double sign = first_twa > 0.0 ? 1.0 : -1.0;
+        Twa next_twa = p_dc->m_twa;
+        int first_sign = first_twa.sign();
 
-        if (first_twa * next_twa > 0)
+        if (!first_twa.is_tack_or_jibe(next_twa))
         {
             // Course change. Performance loss is ca. 0.07% per degree
             // TODO Optimize by calculating performance recovery to reach exactly 93%
-            if (std::fabs(next_twa - first_twa) > course_change_for_max_loss)
+            double twa_change = next_twa.twa_change(first_twa); // first + change = next
+
+            if (std::fabs(twa_change) > course_change_for_max_loss)
             {
-                // Note: std::list::emplace() does not invalidate any iterators
-                // Note: Two seconds difference is required to preserve the order of the
-                // DCs
+                /**
+                 * Optimize by splitting the course change to reach exactly 93% loss first
+                 * and then continue changing without incurring further loss
+                 *
+                 * Note: std::list::emplace() does not invalidate any iterators
+                 * Note: Two seconds difference is required to preserve the order of the DCs
+                 */
+                int change_sign = (twa_change < 0.0 ? -1 : 1);
                 m_dcs.emplace(p_dc, Dc{ p_dc->m_timestamp - std::chrono::seconds(2), -1.0, -1.0,
-                                        first_twa + sign * course_change_for_max_loss, true });
+                                        first_twa.add(change_sign * course_change_for_max_loss) });
                 // ... and the existing dc finalizes the course change to next_twa
-                wxLogMessage("Splitting course change of %3.3f degrees to limit loss at 93%",
-                             std::fabs(next_twa - first_twa));
+                wxLogMessage("Splitting TWA change of %3.3f degrees to limit loss at 93%",
+                             degrees(std::fabs(twa_change)));
             }
         }
-        else if (std::fabs(first_twa - next_twa) > 180.0)
+        else if (first_twa.is_jibe(next_twa))
         {
-            // Jibe
-            /* The performance loss for a jibe is half the boat speed after the jibe,
-       * in percent. The performance loss for a course change (without jibe) is
-       * ca. 0.07% per degree There are two possible strategies:
-       * 1. Drive performance just below the 93% limit by two course changes.
-       *    Then jibe to next_twa without further performance loss.
-       *    This only makes sense if boat speed after the jibe is greater than
-       * 14 knots, because in this case the jibe performance loss would be
-       * greater than 7%
-       * 2. Jibe to TWA 180 degrees, then harden in to next_twa
-       *    This only makes sense if the added performance loss for jibe and
-       * course change is less than the performance loss for directly jibing to
-       * next_twa
-       */
-            double stw_before_wind = m_ppolardata->FindSpeed(180.0, mps(p_dc->m_tws));
-            double next_stw = m_ppolardata->FindSpeed(std::fabs(next_twa), mps(p_dc->m_tws));
+            /**
+            * The performance loss for a jibe is half the boat speed after the jibe,
+            * in percent. The performance loss for a course change (without jibe) is
+            * ca. 0.07% per degree. There are two possible strategies:
+            * 1. Drive performance just below the 93% limit by two course changes.
+            *    Then jibe to next_twa without further performance loss.
+            *    This only makes sense if boat speed after the jibe is greater than
+            *    14 knots, because in this case the jibe performance loss would be
+            *    greater than 7%
+            * 2. Jibe to TWA 180 degrees, then harden in to next_twa
+            *    This only makes sense if the added performance loss for jibe and
+            *    course change is less than the performance loss for directly jibing to
+            *    next_twa
+            */
+            double stw_before_wind = m_ppolardata->FindSpeed(std::numbers::pi, p_dc->m_tws);
+            double next_stw = m_ppolardata->FindSpeed(next_twa.abs(), p_dc->m_tws);
 
-            if (next_stw > 14.0)
+            if (next_stw > mps(14.0))
             {
                 // Strategy 1
                 // TODO Optimize by calculating performance recovery to reach exactly
                 // 93%
-                double twa_delta = 180.0 - std::fabs(first_twa);
+                double twa_delta = std::fabs(first_twa.twa_change(std::numbers::pi));
                 // Change course upwind (delta1), then downwind to 180 degrees (delta2):
                 // twa_delta + 2 * delta1 = course_change_for_max_loss
                 double delta1 = 0.5 * (course_change_for_max_loss - twa_delta);
@@ -1412,11 +1427,11 @@ void Race::OptimizeManeuvers()
                 // their duration Insert two course changes, filling only required
                 // fields
                 m_dcs.emplace(p_dc, Dc{ p_dc->m_timestamp - std::chrono::seconds(4), -1.0, -1.0,
-                                        first_twa - sign * delta1, true });
+                                        first_twa.add(-first_sign * delta1) });
                 m_dcs.emplace(p_dc, Dc{ p_dc->m_timestamp - std::chrono::seconds(2), -1.0, -1.0,
-                                        sign * 180.0, true });
+                                        Twa(first_sign * std::numbers::pi) });
                 // ... and the existing dc finalizes the course change to next_twa
-                wxLogMessage("Optimized jibe to %3.3f knots to limit loss at 93%", next_stw);
+                wxLogMessage("Optimized jibe to %3.3f knots to limit loss at 93%", knots(next_stw));
             }
             else
             {
@@ -1426,7 +1441,8 @@ void Race::OptimizeManeuvers()
                 // Performance loss for jibe to 180 degrees, then course change to
                 // next_twa
                 double loss1 = get_performance_loss_tack_jibe(stw_before_wind);
-                double loss2 = get_performance_loss_course_change(180.0, std::fabs(next_twa));
+                double loss2
+                    = get_performance_loss_course_change(Twa(std::numbers::pi), next_twa.abs());
                 if (loss1 + loss2 < loss)
                 {
                     // TODO optimize this by jibing to some course between 180 degrees and
@@ -1434,9 +1450,10 @@ void Race::OptimizeManeuvers()
                     // TODO Take into account loss in VMG due to the course changes and
                     // their duration
                     m_dcs.emplace(p_dc, Dc{ p_dc->m_timestamp - std::chrono::seconds(2), -1.0, -1.0,
-                                            sign * 180.0, true });
+                                            Twa(-first_sign * std::numbers::pi) });
                     // ... and the existing dc finalizes the course change to next_twa
-                    wxLogMessage("Optimized jibe to %3.3f knots by splitting the jibe", next_stw);
+                    wxLogMessage("Optimized jibe to %3.3f knots by splitting the jibe",
+                                 knots(next_stw));
                 }
             }
         }
@@ -1444,24 +1461,24 @@ void Race::OptimizeManeuvers()
         {
             // Tack
             /* The performance loss for a tack is half the boat speed after the tack,
-       * in percent. The performance loss for a course change (without tack) is
-       * ca. 0.07% per degree.
-       * Strategy: Tack to 0� (zero boat speed) with no performance loss.
-       * Change course to next_twa
-       */
-            double next_speed = m_ppolardata->FindSpeed(std::fabs(next_twa), mps(p_dc->m_tws));
+            * in percent. The performance loss for a course change (without tack) is
+            * ca. 0.07% per degree.
+            * Strategy: Tack to 0 degrees (zero boat speed) with no performance loss.
+            * Change course to next_twa
+            */
+            double next_speed = m_ppolardata->FindSpeed(next_twa.abs(), p_dc->m_tws);
             // Performance loss for direct tack to next_twa
             double loss1 = get_performance_loss_tack_jibe(next_speed);
             // Performance loss for course change from 0° to next_twa
-            double loss2 = get_performance_loss_course_change(0.0, next_twa);
       std::cout << "Optimizing tack, speed after tack=" << next_speed
                 << ", loss1=" << loss1 << ", loss2=" << loss2 << std::endl;
+            double loss2 = get_performance_loss_course_change(Twa(0.0), next_twa);
             if (loss1 > loss2)
             {
                 m_dcs.emplace(p_dc, Dc{ p_dc->m_timestamp - std::chrono::seconds(2), -1.0, -1.0,
-                                        -sign * kTwaZero, true });
+                                        Twa(-first_sign * kTwaZero) });
                 // ... and the existing dc finalizes the course change to next_twa
-                wxLogMessage("Optimized tack to %3.3f by splitting the tack", next_speed);
+                wxLogMessage("Optimized tack to %3.3f by splitting the tack", knots(next_speed));
             }
         }
 
@@ -1469,7 +1486,7 @@ void Race::OptimizeManeuvers()
     }
 }
 
-void Race::ForceTwaNearLimits(const int max_twa_deviation)
+void Race::ForceTwaNearLimits(const double max_twa_deviation)
 {
     // Note: This assumes that EnrichDcs() has been called
 
@@ -1478,20 +1495,21 @@ void Race::ForceTwaNearLimits(const int max_twa_deviation)
         if (p_dc->m_is_twa)
             continue;
 
-        if (std::fabs(p_dc->m_twa - p_dc->m_opt_upwind) < max_twa_deviation
-            || std::fabs(p_dc->m_twa - p_dc->m_opt_downwind) < max_twa_deviation)
+        if (std::fabs(p_dc->m_twa.twa_change(p_dc->m_opt_upwind)) < max_twa_deviation
+            || std::fabs(p_dc->m_twa.twa_change(p_dc->m_opt_downwind)) < max_twa_deviation)
         {
             p_dc->m_is_twa = true;
             wxLogMessage(
-                "Changed course %3.3f to TWA %3.3f, limit is %3.3f", p_dc->m_course, p_dc->m_twa,
-                (std::fabs(p_dc->m_twa) > 90.0 ? p_dc->m_opt_downwind : p_dc->m_opt_upwind));
+                "Changed course %3.3f to TWA %3.3f, limit is %3.3f", p_dc->m_course.compass(),
+                p_dc->m_twa.degrees(),
+                (p_dc->m_twa.upwind() ? p_dc->m_opt_upwind : p_dc->m_opt_downwind).degrees());
         }
     }
 }
 
 void Race::EnrichDcs()
 {
-    // TODO For same cases, the start point needs to be initialized with the
+    // TODO For some cases, the start point needs to be initialized with the
     // boat position, projected from the current position, course and speed
     auto previous_dc = m_dcs.begin();
 
@@ -1501,46 +1519,30 @@ void Race::EnrichDcs()
         if (dc->m_lat_start == -1.0 && dc != m_dcs.begin())
         {
             // DC course change optimization doesn't fill these fields
-            double dist = previous_dc->m_stw * (dc->m_timestamp - previous_dc->m_timestamp).count()
-                          / 3600.0;
-            PositionBearingDistanceMercator_Plugin(previous_dc->m_lat_start,
-                                                   previous_dc->m_lon_start, previous_dc->m_course,
-                                                   dist, &dc->m_lat_start, &dc->m_lon_start);
+            double dist = previous_dc->m_stw * (dc->m_timestamp - previous_dc->m_timestamp).count();
+            PositionBearingDistanceMercator_Plugin(
+                previous_dc->m_lat_start, previous_dc->m_lon_start, previous_dc->m_course.compass(),
+                nautical_mile(dist), &dc->m_lat_start, &dc->m_lon_start);
         }
 
-        double twd;
+        Direction twd;
         std::tie(dc->m_tws, twd) = GetWindData(dc->m_timestamp, dc->m_lat_start, dc->m_lon_start);
+
         if (dc->m_is_twa)
-        {
-            dc->m_course = twd - dc->m_twa;
-            if (dc->m_course > 360.0)
-                dc->m_course -= 360.0;
-            else if (dc->m_course < 0.0)
-                dc->m_course += 360.0;
-        }
+            dc->m_course = twd.get_course(dc->m_twa);
         else
         {
             // Get TWA from course
             dc->m_twa = NAN;
             if (dc->m_tws >= 0.0)
-            {
-                dc->m_twa = twd - dc->m_course; // positive sign: starboard tack
-                if (dc->m_twa < -180.0)
-                    dc->m_twa += 360.0;
-                else if (dc->m_twa > 180.0)
-                    dc->m_twa -= 360.0;
-            }
+                dc->m_twa = Twa(twd, dc->m_course); // positive sign: starboard tack
         }
 
-        dc->m_stw = m_ppolardata->FindSpeed(std::fabs(dc->m_twa), mps(dc->m_tws));
-        auto [max_up, max_down] = GetBoatOptimalAngles(mps(dc->m_tws));
-        if (max_up > 180.0)
-            max_up = 360.0 - max_up;
-        if (max_down > 180.0)
-            max_down = 360.0 - max_down;
-        double sign = (dc->m_twa > 0 ? 1.0 : -1.0);
-        dc->m_opt_upwind = max_up * sign;
-        dc->m_opt_downwind = max_down * sign;
+        dc->m_stw = m_ppolardata->FindSpeed(dc->m_twa.abs(), dc->m_tws);
+        auto [max_up, max_down] = GetBoatOptimalAngles(dc->m_tws);
+        int sign = dc->m_twa.sign();
+        dc->m_opt_upwind = max_up.value() * sign;
+        dc->m_opt_downwind = max_down.value() * sign;
         // Performance right after the course change
         // TODO Get parent heading at begin of DC from WR
         dc->m_perf_begin = (previous_dc->m_twa == 0.0)
@@ -1577,9 +1579,8 @@ void Race::MakeTrack() const
 
     double current_lat = m_dcs.front().m_lat_start;
     double current_lon = m_dcs.front().m_lon_start;
-  double performance = 1.0;
-  double previous_twa =
-      m_dcs.front().m_twa;  // TODO Get parent heading at begin of DC from WR
+    double performance = 1.0; // TODO Get actual performance
+    Twa previous_twa = m_dcs.front().m_twa; // TODO Get parent heading at begin of DC from WR
 
     // Recalculate the track from the dcs as precisely as possible
     for (auto dc = m_dcs.begin(); dc != m_dcs.end(); ++dc)
@@ -1597,7 +1598,7 @@ void Race::MakeTrack() const
         ++next_dc;
         double time_seconds = (next_dc != m_dcs.end())
                                   ? (next_dc->m_timestamp - dc->m_timestamp).count()
-                                  : 11.0; // TODO use jump length
+                                  : 10.0; // TODO sometimes this can be 30s
 
         // Note: Waypoints are only created at DC timestamps, not at every jump
         timestamp current_time = dc->m_timestamp;
@@ -1615,41 +1616,42 @@ void Race::MakeTrack() const
 
             // Get course and twa
             auto [tws, twd] = GetWindData(current_time, current_lat, current_lon);
-            double twa;
-            double course;
+            Twa twa;
+            Direction course;
             if (dc->m_is_twa)
             {
                 twa = dc->m_twa;
-                course = twd - twa;
+                course = twd.get_course(twa);
             }
             else
             {
-                twa = twd - dc->m_course; // positive sign: starboard tack
-                if (twa < -180.0)
-                    twa += 360.0;
-                else if (twa > 180.0)
-                    twa -= 360.0;
+                twa = Twa(twd, dc->m_course); // positive sign: starboard tack
                 course = dc->m_course;
             }
 
             // Get theoretical speed, performance and current speed
-            double theoretical_stw = m_ppolardata->FindSpeed(std::fabs(twa), mps(tws));
-            if (theoretical_stw < 1E-3)
+            double theoretical_stw = m_ppolardata->FindSpeed(twa.abs(), tws);
+            if (theoretical_stw < kTwsZero)
                 break; // Avoid infinite loop
             performance = get_performance(performance, theoretical_stw, previous_twa, twa);
             double current_stw = theoretical_stw * performance;
 
-            // Performance recovery
+            /* Performance recovery, probably happens in every server jump even when
+            * there is a loss. Calculation assumes that loss is calculated right at the
+            * beginning of the jump, but it may be at any time during the jump
+            */
             if (performance < 1.0)
             {
-                performance = get_recovery_step(performance, jump, current_stw);
+                performance = get_recovery_step(performance, jump, theoretical_stw);
                 current_stw = theoretical_stw * performance;
             }
 
 
-            double dist = current_stw * jump / 3600.0;
-            PositionBearingDistanceMercator_Plugin(current_lat, current_lon, course, dist,
-                                                   &current_lat, &current_lon);
+            // TODO It is not clear whether dist is calculated with old or new
+            // performance
+            double dist = current_stw * jump;
+            PositionBearingDistanceMercator_Plugin(current_lat, current_lon, course.compass(),
+                                                   nautical_mile(dist), &current_lat, &current_lon);
         }
 
         double temp;

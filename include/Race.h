@@ -28,6 +28,8 @@
 #include <wx/datetime.h>
 #include <wx/filename.h>
 
+#include "Utility.h"
+
 typedef void CURL;
 class PlugIn_Waypoint;
 class sailonline_pi;
@@ -46,18 +48,20 @@ public:
     timestamp m_timestamp;
     double m_lat_start;
     double m_lon_start;
-    double m_course;
-    double m_tws; // True wind speed
-    double m_twa; // True wind angle
-    double m_stw; // Boat speed through water
-    double m_opt_upwind; // Optimal angle for going upwind
-    double m_opt_downwind; // Optimal angle for going downwind
-    double m_perf_begin; // Performance directly after course change
-    double m_perf_end; // Performance directly before next course change
+    Direction m_course; // Course in range [-pi, +pi[
+    double m_tws; // True wind speed in meter per second
+    Twa m_twa; // True wind angle in range [-pi, +pi]
+    double m_stw; // Boat speed through water in meter per second
+    Twa m_opt_upwind; // Optimal angle for going upwind in range [-pi, +pi]
+    Twa m_opt_downwind; // Optimal angle for going downwind in range [-pi, +pi]
+    double m_perf_begin; // Performance directly after course change from 0 to 1
+    double m_perf_end; // Performance directly before next course change from 0 to 1
     bool m_is_twa;
 
-    Dc(const timestamp ts, const double lat_start, const double lon_start, const double course,
-       const bool is_twa);
+    /// Create DC for course
+    Dc(const timestamp ts, const double lat_start, const double lon_start, const Direction dir);
+    ///Create DC for true wind angle
+    Dc(const timestamp ts, const double lat_start, const double lon_start, const Twa twa);
 };
 
 class Race
@@ -103,12 +107,25 @@ public:
     const std::list<Dc>& GetDcs() const;
     std::list<Dc>& GetDcs();
 
-    /// Get latitude, longitude, course and speed over ground of boat
-    std::tuple<double, double, double, double> GetBoatData();
+    /**
+     * Get latitude, longitude, course and speed over ground of boat
+     * @return Latitude in degrees
+     * @return Longitude in degrees
+     * @return Course in range [-pi, +pi[
+     * @return Speed in meter per second
+     */
+    std::tuple<double, double, Direction, double> GetBoatData();
 
-    /// Get true wind speed, boat speed and optimal angles from polar
-    std::tuple<double, double, double, double>
-    GetPolarData(const double latitude, const double longitude, const double course);
+    /**
+     * Get true wind speed at the given location, boat speed and optimal angles from polar
+     * @param course Boat course in range [-pi, +pi[
+     * @return True wind speed in range [-pi, +pi]
+     * @return Boat speed in meters per second
+     * @return Upwind angle in range [-pi, +pi]
+     * @return Downwind in in range [-pi, +pi]
+     */
+    std::tuple<double, double, Twa, Twa> GetPolarData(const double latitude, const double longitude,
+                                                      const Direction course);
 
     /// Get information about last forecast (stored in m_weather_stamp)
     bool GetWeatherInfo();
@@ -121,12 +138,19 @@ public:
 
     /// Enrich the DC list with calculated values for diagnostic purposes
     void EnrichDcs();
-    /// Try to shorten the DC list by joining legs with almost identical courses
-    void SimplifyDcs(const int max_course_delta, const int max_twa_delta);
+    /**
+     * Try to shorten the DC list by joining legs with almost identical courses
+     * @param max_course_delta Courses that differ by less than this value are regarded as identical (units: radians from 0 to +pi)
+     * @param max_twa_delta True wind angles that differ by less than this value are regarded as identical (units: radians from 0 to +pi)
+     */
+    void SimplifyDcs(const double max_course_delta, const double max_twa_delta);
     /// Try to minimize performance loss when tacking and jibing
     void OptimizeManeuvers();
-    /// Enforce TWA near the optimal angles limit to avoid going past the limit
-    void ForceTwaNearLimits(const int max_twa_deviation);
+    /**
+     * Enforce TWA near the optimal angles limit to avoid going past the limit
+     * @param max_twa_deviation Courses differing by less than this value will be expressed as TWA course (units: radians from 0 to +pi)
+     */
+    void ForceTwaNearLimits(const double max_twa_deviation);
     /// Create a track from the DC list
     void MakeTrack() const;
 
@@ -155,23 +179,33 @@ private:
     /// Download detailed raceinfo XML
     wxString GetRaceInfo();
 
-    // Messaging
-    // Request grib values: True wind speed (knots) and true wind direction
-    // (degrees)
-    std::pair<double, double> GetWindData(const timestamp ts, double lat, double lon) const;
+    /**
+     * Request grib values
+     * @return True wind speed in meters per second
+     * @return True wind direction in range [-pi, +pi[
+     */
+    std::pair<double, Direction> GetWindData(const timestamp ts, const double lat,
+                                             const double lon) const;
 
     /**
-   * Request boat data: Boat speed
-   * @param tws True wind speed (knots)
-   * @param twa True wind angle
-   *
-   * @returns Boat speed through water (knots)
-   */
-    double GetSpeedThroughWater(double tws, double twa) const;
+    * Request boat data: Boat speed
+    *
+    * @param tws True wind speed in meters per second
+    * @param twa True wind angle in range [0 to +pi[
+    *
+    * @returns Boat speed through water in meters per second
+    */
+    double GetSpeedThroughWater(double tws, const Twa twa) const;
 
-    // Request boat data: optimal upwind angle (degrees), optimal downwind angle
-    // (degrees)
-    std::pair<double, double> GetBoatOptimalAngles(double tws) const;
+    /**
+    * Request boat data: Optimal upwind and downwind sailing angles
+    *
+    * @param tws True wind speed in meters per second
+    *
+    * @return Optimal upwind angle in range [0, +pi/2]
+    * @return Optimal downwind angle in range ]+pi/2, +pi]
+    */
+    std::pair<Twa, Twa> GetBoatOptimalAngles(const double tws) const;
 
     /// Convenience funtion to shorten curl_easy_perform calls
     bool CallCurl(CURL* curl);

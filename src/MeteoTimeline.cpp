@@ -31,19 +31,14 @@ void MeteoTimeline::Append(MeteoRecordSet set) { m_timeline.emplace_back(std::mo
 namespace
 {
 double smoothe_k(const double k) { return (3.0 - 2.0 * k) * k * k; }
-
-double magnitude(const double u, const double v) { return sqrt(pow(u, 2) + pow(v, 2)); }
-
-// Angle in radians between -PI and +PI
-double angle(const double u, const double v) { return atan2(v, u); }
 }
 
-std::pair<double, double>
+std::pair<double, Direction>
 MeteoTimeline::GetInterpolatedValue(const timestamp ts, const double lon, const double lat,
                                     const MeteoRecord::MeteoParameters type_u,
                                     const MeteoRecord::MeteoParameters type_v) const
 {
-    std::pair<double, double> result{ -1.0, -1.0 };
+    std::pair<double, Direction> result{ -1.0, -1.0 };
     std::cout << "Interpolating for " << ts << " at(" << lon << ", " << lat << ")" << std::endl;
 
     // Search matching MeteoRecordSet
@@ -158,6 +153,6 @@ MeteoTimeline::GetInterpolatedValue(const timestamp ts, const double lon, const 
               << "(" << -angle(U, V) / 3.141592 * 180.0 - 90.0 << "°)" << std::endl;
               << "(" << winddirection(angle(U, V)) << "°)" << std::endl;
 
-
-    return { knots(magnitude(U, V)), winddirection(angle(U, V)) };
+    // Radians is according to output of atan2() and must be converted and re-oriented with (e.g.) winddirection
+    return { magnitude(U, V), Direction(U, V) };
 }

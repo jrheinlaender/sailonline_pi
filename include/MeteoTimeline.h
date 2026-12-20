@@ -23,6 +23,8 @@
 #include <MeteoRecordSet.h>
 #include <MeteoRecord.h>
 
+class Direction;
+
 /**
    * Class for managing GRIB timelines.
    *
@@ -43,11 +45,15 @@ public:
     /// Append a MeteoRecordSet, without checking for correct time sequence
     void Append(MeteoRecordSet set);
 
-    /// Get magnitude and angle value from X and Y records
-    std::pair<double, double> GetInterpolatedValue(const timestamp ts, const double lon,
-                                                   const double lat,
-                                                   const MeteoRecord::MeteoParameters type_u,
-                                                   const MeteoRecord::MeteoParameters type_v) const;
+    /**
+     * Get magnitude and angle value from X and Y records
+     * Magnitude units are the units of the MeteoRecord
+     * Direction is in radians [-pi, +pi[
+     */
+    std::pair<double, Direction>
+    GetInterpolatedValue(const timestamp ts, const double lon, const double lat,
+                         const MeteoRecord::MeteoParameters type_u,
+                         const MeteoRecord::MeteoParameters type_v) const;
 
 private:
     std::vector<MeteoRecordSet> m_timeline;

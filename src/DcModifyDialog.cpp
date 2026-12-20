@@ -51,10 +51,10 @@ void DcModifyDialog::ApplyModifications()
 {
     // Note: This dialog is only opened if a race has been selected
     if (m_pcheck_mergedcs->IsChecked())
-        m_pui->GetSelectedRace()->SimplifyDcs(m_pspin_merge_course_delta->GetValue(),
-                                              m_pspin_merge_twa_delta->GetValue());
+        m_pui->GetSelectedRace()->SimplifyDcs(radians(m_pspin_merge_course_delta->GetValue()),
+                                              radians(m_pspin_merge_twa_delta->GetValue()));
     if (m_pcheck_optimize_maneuvers->IsChecked())
         m_pui->GetSelectedRace()->OptimizeManeuvers();
     if (m_pcheck_twa_near_limit->IsChecked())
-        m_pui->GetSelectedRace()->ForceTwaNearLimits(m_pspin_twa_deviation->GetValue());
+        m_pui->GetSelectedRace()->ForceTwaNearLimits(radians(m_pspin_twa_deviation->GetValue()));
 }
