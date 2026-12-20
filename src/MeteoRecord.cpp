@@ -61,13 +61,15 @@ std::array<double, 4> MeteoRecord::FindPoint(const double lon, const double lat)
     std::array<double, 4> result{};
 
     // Note: X-component = U-Component = West-East = Longitude = Ni = Di
-    if (lon < m_lon_min || lat < m_lat_min || lon > m_lon_max || lat > m_lat_max)
+    double llon = (lon < 0 ? lon + 360 : lon);
+    if (llon < m_lon_min || lat < m_lat_min || llon > m_lon_max || lat > m_lat_max)
         return result;
 
-    std::size_t coord_x = (lon - m_lon_min) / m_lon_delta;
+    // TODO Handle datum line +-180 degrees longitude
+    std::size_t coord_x = (llon - m_lon_min) / m_lon_delta;
     std::size_t coord_y = (lat - m_lat_min) / m_lat_delta;
 
-    std::cout << "Point (" << lon << ", " << lat << ") found at "
+    std::cout << "Point (" << llon << ", " << lat << ") found at "
               << "x=" << coord_x << "=" << (m_lon_min + coord_x * m_lon_delta) << " and "
               << "y=" << coord_y << "=" << (m_lat_min + coord_y * m_lat_delta) << std::endl;
 
@@ -75,7 +77,7 @@ std::array<double, 4> MeteoRecord::FindPoint(const double lon, const double lat)
     * Returned values: (A, B, C, D) with:
     *
     * C(x, y+1)   ...   D(x+1, y+1)
-    * ...    (lon, lat) ...
+    * ...    (llon, lat) ...
     * A(x, y)     ...   B(x+1, y)
     *
     */
